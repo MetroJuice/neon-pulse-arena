@@ -1,0 +1,2836 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NEON PULSE ARENA - ローポリ3Dリズムサバイバル</title>
+  <style>
+    :root {
+      --bg-dark: #070812;
+      --neon-cyan: #00f5ff;
+      --neon-pink: #ff2a85;
+      --neon-yellow: #ffe600;
+      --neon-green: #2cff88;
+      --neon-purple: #b54cff;
+      --panel-bg: rgba(10, 14, 30, 0.84);
+      --border-glow: rgba(0, 245, 255, 0.45);
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-dark);
+      color: #eef6ff;
+      font-family: "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", sans-serif;
+    }
+
+    #game-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* 画面フラッシュ・フィーバー枠演出 */
+    #screen-flash {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      background: #ffffff;
+      z-index: 40;
+      transition: opacity 0.08s ease-out;
+    }
+
+    #fever-vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      z-index: 15;
+      box-shadow: inset 0 0 90px rgba(255, 42, 133, 0.75), inset 0 0 180px rgba(0, 245, 255, 0.45);
+      transition: opacity 0.25s ease;
+    }
+
+    #fever-vignette.active {
+      opacity: 1;
+      animation: feverPulse 0.468s infinite alternate;
+    }
+
+    @keyframes feverPulse {
+      from { box-shadow: inset 0 0 70px rgba(255, 42, 133, 0.55), inset 0 0 140px rgba(0, 245, 255, 0.3); }
+      to   { box-shadow: inset 0 0 115px rgba(255, 230, 0, 0.75), inset 0 0 210px rgba(255, 42, 133, 0.6); }
+    }
+
+    /* ダメージポップアップ層 */
+    #damage-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 20;
+    }
+
+    .dmg-popup {
+      position: absolute;
+      left: 0;
+      top: 0;
+      font-weight: 800;
+      font-size: 16px;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9), 0 0 8px currentColor;
+      will-change: transform, opacity;
+      white-space: nowrap;
+      display: none;
+    }
+
+    .dmg-popup.normal { color: #ffffff; font-size: 15px; }
+    .dmg-popup.onbeat { color: var(--neon-cyan); font-size: 19px; }
+    .dmg-popup.crit   { color: var(--neon-yellow); font-size: 23px; }
+    .dmg-popup.crit-onbeat { color: #ffdf40; font-size: 26px; text-shadow: 0 0 12px var(--neon-pink), 0 2px 6px #000; }
+    .dmg-popup.player-hit { color: #ff4455; font-size: 20px; }
+    .dmg-popup.info { color: var(--neon-green); font-size: 16px; }
+
+    /* HUD */
+    #hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 25;
+      display: none;
+      padding: 16px 20px;
+    }
+
+    .hud-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+    }
+
+    .hud-panel {
+      background: var(--panel-bg);
+      border: 1px solid var(--border-glow);
+      border-radius: 10px;
+      padding: 10px 14px;
+      box-shadow: 0 0 18px rgba(0, 245, 255, 0.12);
+      backdrop-filter: blur(4px);
+    }
+
+    .hud-left {
+      width: 270px;
+    }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      margin-bottom: 4px;
+      letter-spacing: 0.04em;
+    }
+
+    .bar-track {
+      width: 100%;
+      height: 10px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .bar-fill {
+      height: 100%;
+      width: 100%;
+      border-radius: 999px;
+      transition: width 0.08s linear;
+    }
+
+    #hp-fill { background: linear-gradient(90deg, #ff2a6d, #ff6b6b); box-shadow: 0 0 10px #ff2a6d; }
+    #xp-fill { background: linear-gradient(90deg, #00c8ff, #2cff88); box-shadow: 0 0 10px #00f5ff; }
+    #groove-fill { background: linear-gradient(90deg, #b54cff, #ff2a85, #ffe600); box-shadow: 0 0 12px #ff2a85; }
+    #dash-fill { background: linear-gradient(90deg, #00f5ff, #7df9ff); }
+
+    .hud-center {
+      text-align: center;
+      min-width: 210px;
+    }
+
+    #wave-label {
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--neon-cyan);
+      text-shadow: 0 0 12px rgba(0, 245, 255, 0.6);
+    }
+
+    #time-label {
+      font-size: 13px;
+      color: #b7c8e6;
+      margin-top: 2px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    #fever-badge {
+      display: none;
+      margin-top: 6px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+      color: #111;
+      background: linear-gradient(90deg, #ffe600, #ff2a85, #00f5ff);
+      letter-spacing: 0.08em;
+    }
+
+    .hud-right {
+      width: 220px;
+      text-align: right;
+    }
+
+    #combo-box {
+      opacity: 0;
+      transform: scale(0.92);
+      transition: opacity 0.18s ease, transform 0.12s ease;
+    }
+
+    #combo-box.active {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    #combo-count {
+      font-size: 32px;
+      font-weight: 900;
+      line-height: 1;
+      color: var(--neon-yellow);
+      text-shadow: 0 0 14px rgba(255, 230, 0, 0.7);
+    }
+
+    #combo-mult {
+      font-size: 12px;
+      color: var(--neon-pink);
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    #kill-label {
+      font-size: 12px;
+      color: #9cb2d6;
+      margin-top: 6px;
+    }
+
+    /* ボスHPバー */
+    #boss-bar-wrap {
+      position: fixed;
+      top: 96px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(460px, 80vw);
+      display: none;
+      z-index: 26;
+      background: var(--panel-bg);
+      border: 1px solid rgba(255, 42, 133, 0.7);
+      border-radius: 10px;
+      padding: 8px 14px;
+      box-shadow: 0 0 20px rgba(255, 42, 133, 0.35);
+    }
+
+    #boss-name {
+      font-size: 13px;
+      font-weight: 800;
+      color: #ff66a3;
+      margin-bottom: 5px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    #boss-hp-fill {
+      background: linear-gradient(90deg, #ff1744, #ff2a85, #ff9100);
+      box-shadow: 0 0 12px #ff2a85;
+    }
+
+    /* ビートバーUI */
+    #beat-bar-container {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(520px, 88vw);
+      height: 64px;
+      z-index: 26;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #beat-feedback {
+      font-size: 13px;
+      font-weight: 900;
+      letter-spacing: 0.14em;
+      height: 18px;
+      margin-bottom: 4px;
+      color: var(--neon-cyan);
+      text-shadow: 0 0 10px var(--neon-cyan);
+      opacity: 0;
+      transition: opacity 0.12s ease;
+    }
+
+    #beat-track {
+      position: relative;
+      width: 100%;
+      height: 36px;
+      background: rgba(8, 12, 26, 0.78);
+      border: 1px solid rgba(0, 245, 255, 0.35);
+      border-radius: 999px;
+      overflow: hidden;
+      box-shadow: 0 0 18px rgba(0, 245, 255, 0.15);
+    }
+
+    #beat-center-ring {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 28px;
+      height: 28px;
+      transform: translate(-50%, -50%) scale(1);
+      border-radius: 50%;
+      border: 3px solid var(--neon-cyan);
+      box-shadow: 0 0 14px var(--neon-cyan), inset 0 0 8px rgba(0, 245, 255, 0.45);
+      background: rgba(0, 245, 255, 0.12);
+      z-index: 3;
+      transition: border-color 0.08s ease;
+    }
+
+    #beat-window-zone {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      width: 56px;
+      transform: translateX(-50%);
+      background: rgba(0, 245, 255, 0.09);
+      border-left: 1px dashed rgba(0, 245, 255, 0.35);
+      border-right: 1px dashed rgba(0, 245, 255, 0.35);
+      z-index: 1;
+    }
+
+    .beat-marker {
+      position: absolute;
+      top: 50%;
+      width: 8px;
+      height: 22px;
+      border-radius: 4px;
+      transform: translate(-50%, -50%);
+      background: linear-gradient(180deg, #00f5ff, #ff2a85);
+      box-shadow: 0 0 10px var(--neon-cyan);
+      z-index: 2;
+      display: none;
+    }
+
+    .beat-marker.accent {
+      width: 11px;
+      height: 26px;
+      background: linear-gradient(180deg, #ffe600, #ff2a85);
+      box-shadow: 0 0 14px #ffe600;
+    }
+
+    /* オーバーレイ画面共通 */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at center, rgba(16, 22, 46, 0.78), rgba(5, 7, 16, 0.94));
+      backdrop-filter: blur(6px);
+      padding: 20px;
+    }
+
+    .overlay.hidden {
+      display: none;
+    }
+
+    .card {
+      width: min(680px, 94vw);
+      background: rgba(11, 15, 32, 0.92);
+      border: 1px solid rgba(0, 245, 255, 0.5);
+      border-radius: 16px;
+      padding: 28px 30px;
+      box-shadow: 0 0 40px rgba(0, 245, 255, 0.2), inset 0 0 24px rgba(181, 76, 255, 0.08);
+      text-align: center;
+    }
+
+    h1.title-logo {
+      margin: 0 0 6px;
+      font-size: clamp(28px, 5vw, 44px);
+      letter-spacing: 0.08em;
+      background: linear-gradient(90deg, #00f5ff, #ff2a85, #ffe600);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      text-shadow: 0 0 26px rgba(0, 245, 255, 0.25);
+    }
+
+    .subtitle {
+      margin: 0 0 20px;
+      color: #a6b9dc;
+      font-size: 14px;
+    }
+
+    .info-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      text-align: left;
+      margin-bottom: 22px;
+    }
+
+    .info-box {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 13px;
+      line-height: 1.65;
+    }
+
+    .info-box h3 {
+      margin: 0 0 6px;
+      font-size: 14px;
+      color: var(--neon-cyan);
+    }
+
+    .key-badge {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: rgba(0, 245, 255, 0.16);
+      border: 1px solid rgba(0, 245, 255, 0.45);
+      color: #dffcff;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 13px 34px;
+      border: none;
+      border-radius: 999px;
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: #060913;
+      background: linear-gradient(90deg, #00f5ff, #2cff88);
+      box-shadow: 0 0 22px rgba(0, 245, 255, 0.55);
+      cursor: pointer;
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-2px) scale(1.03);
+      box-shadow: 0 0 30px rgba(0, 245, 255, 0.85);
+    }
+
+    .btn-secondary {
+      padding: 10px 24px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      background: rgba(255, 255, 255, 0.08);
+      color: #eef6ff;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      margin-left: 10px;
+    }
+
+    .btn-secondary:hover {
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    /* レベルアップ3択UI */
+    #upgrade-cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+      gap: 14px;
+      margin-top: 18px;
+    }
+
+    .upgrade-card {
+      position: relative;
+      text-align: left;
+      padding: 16px;
+      border-radius: 12px;
+      background: rgba(18, 24, 48, 0.92);
+      border: 2px solid rgba(0, 245, 255, 0.35);
+      cursor: pointer;
+      transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .upgrade-card:hover {
+      transform: translateY(-4px) scale(1.02);
+    }
+
+    .upgrade-card.rarity-common { border-color: #38d9ff; box-shadow: 0 0 14px rgba(56, 217, 255, 0.22); }
+    .upgrade-card.rarity-rare   { border-color: #c85cff; box-shadow: 0 0 18px rgba(200, 92, 255, 0.38); }
+    .upgrade-card.rarity-epic   { border-color: #ffe600; box-shadow: 0 0 24px rgba(255, 230, 0, 0.45); }
+
+    .rarity-tag {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    .rarity-common .rarity-tag { color: #38d9ff; }
+    .rarity-rare .rarity-tag   { color: #d88bff; }
+    .rarity-epic .rarity-tag   { color: #ffe600; }
+
+    .upgrade-title {
+      font-size: 16px;
+      font-weight: 800;
+      color: #ffffff;
+    }
+
+    .upgrade-desc {
+      font-size: 13px;
+      color: #b7c8e6;
+      line-height: 1.5;
+    }
+
+    .upgrade-stack {
+      margin-top: auto;
+      font-size: 11px;
+      color: #88a0c8;
+    }
+
+    /* リザルト統計 */
+    .result-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin: 20px 0 24px;
+    }
+
+    .result-item {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 10px;
+      padding: 14px 10px;
+    }
+
+    .result-label {
+      font-size: 12px;
+      color: #9cb2d6;
+      margin-bottom: 4px;
+    }
+
+    .result-value {
+      font-size: 24px;
+      font-weight: 900;
+      color: var(--neon-cyan);
+    }
+
+    .hint-footer {
+      margin-top: 12px;
+      font-size: 12px;
+      color: #8fa4c8;
+    }
+  </style>
+
+  <!-- Three.js バージョン固定 CDN (ES Modules) -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="fever-vignette"></div>
+  <div id="screen-flash"></div>
+  <div id="damage-layer"></div>
+
+  <!-- ゲーム中HUD -->
+  <div id="hud">
+    <div class="hud-top">
+      <div class="hud-panel hud-left">
+        <div class="stat-row">
+          <span>HP</span>
+          <span id="hp-text">100 / 100</span>
+        </div>
+        <div class="bar-track"><div id="hp-fill" class="bar-fill"></div></div>
+
+        <div class="stat-row">
+          <span id="lv-text">LV 1</span>
+          <span id="xp-text">0 / 20</span>
+        </div>
+        <div class="bar-track"><div id="xp-fill" class="bar-fill" style="width:0%"></div></div>
+
+        <div class="stat-row">
+          <span style="color:#ff66b2;font-weight:700;">GROOVE</span>
+          <span id="groove-text">0%</span>
+        </div>
+        <div class="bar-track"><div id="groove-fill" class="bar-fill" style="width:0%"></div></div>
+
+        <div class="stat-row" style="margin-bottom:2px;">
+          <span style="font-size:11px;color:#8fefff;">BEAT DASH</span>
+          <span id="dash-text" style="font-size:11px;color:#8fefff;">READY</span>
+        </div>
+        <div class="bar-track" style="height:6px;margin-bottom:0;"><div id="dash-fill" class="bar-fill"></div></div>
+      </div>
+
+      <div class="hud-panel hud-center">
+        <div id="wave-label">WAVE 1</div>
+        <div id="time-label">00:00</div>
+        <div id="fever-badge">FEVER MODE!</div>
+      </div>
+
+      <div class="hud-panel hud-right">
+        <div id="combo-box">
+          <div id="combo-count">0</div>
+          <div id="combo-mult">COMBO x1.0</div>
+        </div>
+        <div id="kill-label">撃破数: 0</div>
+      </div>
+    </div>
+
+    <div id="boss-bar-wrap">
+      <div id="boss-name">
+        <span id="boss-title">BOSS // NEON OVERLORD</span>
+        <span id="boss-hp-text">1000 / 1000</span>
+      </div>
+      <div class="bar-track" style="height:12px;margin-bottom:0;">
+        <div id="boss-hp-fill" class="bar-fill"></div>
+      </div>
+    </div>
+
+    <div id="beat-bar-container">
+      <div id="beat-feedback">ON BEAT!</div>
+      <div id="beat-track">
+        <div id="beat-window-zone"></div>
+        <div id="beat-center-ring"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- タイトル画面 -->
+  <div id="title-overlay" class="overlay">
+    <div class="card">
+      <h1 class="title-logo">NEON PULSE ARENA</h1>
+      <p class="subtitle">ローポリ3Dアリーナサバイバル × ローグライク × リズムアクション</p>
+      <div class="info-grid">
+        <div class="info-box">
+          <h3>基本操作</h3>
+          <div><span class="key-badge">WASD</span> / <span class="key-badge">矢印キー</span>：移動</div>
+          <div><span class="key-badge">Space</span> / <span class="key-badge">左クリック</span>：ビートダッシュ</div>
+          <div><span class="key-badge">Esc</span>：ポーズ / 再開</div>
+          <div style="margin-top:4px;color:#9cb2d6;">※ 攻撃は最寄りの敵へ自動発射されます</div>
+        </div>
+        <div class="info-box">
+          <h3>オンビート &amp; フィーバー</h3>
+          <div>拍の前後 <b>±0.12秒</b> に合わせてダッシュすると<b>オンビートダッシュ</b>発動（無敵＋衝撃波＋グルーヴ上昇）。</div>
+          <div>攻撃の発射／命中が拍に合うと<b>ダメージ1.5倍</b>＆専用エフェクト。</div>
+          <div>グルーヴ満タンで<b>10秒間フィーバー</b>（攻撃速度+30%・移動速度+15%）。</div>
+        </div>
+      </div>
+      <button id="start-btn" class="btn-primary">START GAME</button>
+      <div class="hint-footer">※ スタート時にWeb Audio APIでBPM128のシンセBGMが再生されます</div>
+    </div>
+  </div>
+
+  <!-- ポーズ画面 -->
+  <div id="pause-overlay" class="overlay hidden">
+    <div class="card" style="max-width:420px;">
+      <h2 style="margin:0 0 10px;color:var(--neon-cyan);">PAUSED</h2>
+      <p style="color:#a6b9dc;font-size:14px;margin-bottom:22px;">BGMとゲーム進行を一時停止しています。</p>
+      <div>
+        <button id="resume-btn" class="btn-primary">再開する (Esc)</button>
+        <button id="pause-restart-btn" class="btn-secondary">リスタート</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- レベルアップ3択画面 -->
+  <div id="levelup-overlay" class="overlay hidden">
+    <div class="card">
+      <h2 style="margin:0 0 4px;color:var(--neon-yellow);text-shadow:0 0 14px rgba(255,230,0,0.6);">LEVEL UP!</h2>
+      <p style="margin:0;color:#b7c8e6;font-size:14px;">強化を1つ選択してください（数字キー 1 / 2 / 3 でも選択可能）</p>
+      <div id="upgrade-cards"></div>
+    </div>
+  </div>
+
+  <!-- ゲームオーバー画面 -->
+  <div id="gameover-overlay" class="overlay hidden">
+    <div class="card" style="max-width:520px;">
+      <h2 style="margin:0 0 6px;color:var(--neon-pink);font-size:32px;text-shadow:0 0 18px rgba(255,42,133,0.65);">GAME OVER</h2>
+      <p style="margin:0;color:#a6b9dc;font-size:14px;">ビートが途切れた… 再びアリーナへ挑もう！</p>
+      <div class="result-stats">
+        <div class="result-item">
+          <div class="result-label">到達ウェーブ</div>
+          <div id="res-wave" class="result-value">1</div>
+        </div>
+        <div class="result-item">
+          <div class="result-label">総撃破数</div>
+          <div id="res-kills" class="result-value">0</div>
+        </div>
+        <div class="result-item">
+          <div class="result-label">生存時間</div>
+          <div id="res-time" class="result-value">00:00</div>
+        </div>
+      </div>
+      <button id="restart-btn" class="btn-primary">リスタート</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    // =========================================================================
+    // 主要パラメータ設定（CONFIG）
+    // =========================================================================
+    const CONFIG = {
+      // リズム・オーディオ設定
+      BPM: 128,                       // BGMテンポ（固定）
+      BEAT_WINDOW: 0.12,              // オンビート判定窓（拍の前後 ±秒）
+      LOOKAHEAD_MS: 25,               // Audio先読みスケジューラ間隔(ms)
+      SCHEDULE_AHEAD_SEC: 0.12,       // Audio先読み時間(秒)
+      MASTER_VOLUME: 0.34,            // マスター音量
+
+      // アリーナ・カメラ設定
+      ARENA_RADIUS: 24,               // 円形アリーナの半径
+      CAMERA_OFFSET: { x: 0, y: 20, z: 16 }, // 斜め見下ろしカメラの相対位置
+      CAMERA_LERP: 6.5,               // カメラ追従の線形補間係数
+
+      // プレイヤー設定
+      PLAYER_MAX_HP: 100,             // 初期最大HP
+      PLAYER_SPEED: 8.6,              // 初期移動速度
+      PLAYER_INVINCIBLE_TIME: 0.62,   // 被弾後の無敵時間(秒)
+      PLAYER_RADIUS: 0.72,            // プレイヤー当たり判定半径
+
+      // 自動攻撃設定（初期値は1拍＝60/BPM秒）
+      BASE_ATTACK_INTERVAL: 60 / 128, // 初期攻撃間隔(秒)
+      BASE_DAMAGE: 18,                // 初期基礎ダメージ
+      BASE_RANGE: 16,                 // 初期射程
+      BASE_BULLET_SPEED: 26,          // 弾速
+      BASE_CRIT_CHANCE: 0.08,         // 初期クリティカル率
+      CRIT_MULTIPLIER: 1.85,          // クリティカル倍率
+      ONBEAT_MULTIPLIER: 1.5,         // オンビートヒット時のダメージ倍率
+
+      // ビートダッシュ設定
+      DASH_COOLDOWN: 1.4,             // ダッシュのクールダウン(秒)
+      DASH_DURATION: 0.18,            // ダッシュ持続時間(秒)
+      DASH_SPEED: 26,                 // ダッシュ速度
+      ONBEAT_DASH_INVINCIBLE: 0.42,   // オンビートダッシュ時の無敵時間(秒)
+      ONBEAT_SHOCKWAVE_RADIUS: 6.2,   // オンビート衝撃波の半径
+      ONBEAT_SHOCKWAVE_DMG_RATIO: 1.4,// 衝撃波ダメージ（基礎ダメージ倍率）
+
+      // 敵・ウェーブ設定
+      MAX_ACTIVE_ENEMIES: 58,         // 同時出現敵の上限（GC・FPS保護）
+      ENEMY_HP_SCALE_PER_WAVE: 1.18,  // ウェーブごとの敵HP倍率
+      WAVE_BASE_ENEMY_COUNT: 9,       // ウェーブ1の出現数
+      WAVE_ADD_ENEMY_COUNT: 4,        // ウェーブごとの出現数増加
+      BOSS_WAVE_INTERVAL: 10,         // 何ウェーブごとにボスを出現させるか
+
+      // 経験値・成長設定
+      XP_BASE_REQUIRED: 20,           // Lv1→2の必要経験値
+      XP_GROWTH_FACTOR: 1.32,         // レベルごとの必要経験値増加率
+      GEM_MAGNET_RADIUS: 5.2,         // 経験値ジェムの吸い寄せ距離
+
+      // グルーヴ・フィーバー・コンボ設定
+      GROOVE_MAX: 100,                // グルーヴ満タン値
+      GROOVE_ONBEAT_KILL: 12,         // オンビートキル時の上昇量
+      GROOVE_NORMAL_KILL: 2.5,        // 通常キル時の上昇量
+      GROOVE_ONBEAT_DASH: 15,         // オンビートダッシュ時の上昇量
+      GROOVE_HIT_PENALTY: 22,         // 被弾時の減少量
+      FEVER_DURATION: 10.0,           // フィーバー持続時間(秒)
+      FEVER_ATK_SPEED_BONUS: 0.30,    // フィーバー中攻撃速度+30%
+      FEVER_MOVE_SPEED_BONUS: 0.15,   // フィーバー中移動速度+15%
+      COMBO_TIMEOUT: 3.4,             // コンボ維持時間(秒)
+
+      // 演出（ヒットストップ・シェイク・プール上限）
+      HITSTOP_KILL: 0.036,            // 通常撃破ヒットストップ(秒)
+      HITSTOP_BOSS: 0.06,             // ボス撃破ヒットストップ(秒)
+      POOL_BULLETS: 160,              // 弾プール上限
+      POOL_GEMS: 180,                 // ジェムプール上限
+      POOL_PARTICLES: 320,            // パーティクルプール上限
+      POOL_SHOCKWAVES: 24,            // 衝撃波リングプール上限
+      POOL_DAMAGE_TEXTS: 48           // ダメージポップアップDOMプール上限
+    };
+
+    const BEAT_DURATION = 60 / CONFIG.BPM; // 1拍の秒数 (0.46875s)
+
+    // =========================================================================
+    // 独立オーディオ管理モジュール（AudioManager）
+    // ※将来的に外部音声トラックへ差し替えやすい設計
+    // =========================================================================
+    class AudioManager {
+      constructor(bpm) {
+        this.bpm = bpm;
+        this.beatDuration = 60 / bpm;
+        this.stepDuration = this.beatDuration / 4; // 16分音符
+        this.ctx = null;
+        this.masterGain = null;
+        this.bgmFilter = null;
+        this.bgmGain = null;
+        this.sfxGain = null;
+
+        this.isPlaying = false;
+        this.isPaused = false;
+        this.startTime = 0;
+        this.nextNoteTime = 0;
+        this.currentStep = 0;
+        this.schedulerTimer = null;
+        this.feverActive = false;
+
+        // 外部音声ファイル差し替え用のバッファ保持スロット
+        this.externalBuffer = null;
+        this.externalSource = null;
+
+        // ノイズバッファ（ハイハット・爆発音用）
+        this.noiseBuffer = null;
+      }
+
+      /** ユーザー操作（スタートボタン）時にAudioContextを初期化・再開 */
+      async init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioCtx();
+
+          this.masterGain = this.ctx.createGain();
+          this.masterGain.gain.value = CONFIG.MASTER_VOLUME;
+          this.masterGain.connect(this.ctx.destination);
+
+          // BGM用ローパスフィルター（フィーバー時に開く）
+          this.bgmFilter = this.ctx.createBiquadFilter();
+          this.bgmFilter.type = 'lowpass';
+          this.bgmFilter.frequency.value = 1850;
+          this.bgmFilter.Q.value = 1.4;
+
+          this.bgmGain = this.ctx.createGain();
+          this.bgmGain.gain.value = 0.72;
+          this.bgmFilter.connect(this.bgmGain);
+          this.bgmGain.connect(this.masterGain);
+
+          this.sfxGain = this.ctx.createGain();
+          this.sfxGain.gain.value = 0.9;
+          this.sfxGain.connect(this.masterGain);
+
+          // ホワイトノイズバッファ生成
+          const sampleRate = this.ctx.sampleRate;
+          this.noiseBuffer = this.ctx.createBuffer(1, sampleRate * 0.5, sampleRate);
+          const data = this.noiseBuffer.getChannelData(0);
+          for (let i = 0; i < data.length; i++) {
+            data[i] = Math.random() * 2 - 1;
+          }
+        }
+        if (this.ctx.state === 'suspended') {
+          await this.ctx.resume();
+        }
+      }
+
+      /** 外部BGMファイルへ差し替えるための拡張メソッド */
+      async loadExternalTrack(arrayBuffer) {
+        await this.init();
+        this.externalBuffer = await this.ctx.decodeAudioData(arrayBuffer);
+      }
+
+      /** BGM再生開始（ステート完全リセット） */
+      start() {
+        if (!this.ctx) return;
+        this.stop();
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+        this.isPlaying = true;
+        this.isPaused = false;
+        this.feverActive = false;
+        this.setFeverFilter(false, true);
+
+        const now = this.ctx.currentTime;
+        this.startTime = now + 0.06;
+        this.nextNoteTime = this.startTime;
+        this.currentStep = 0;
+
+        // 外部トラックが設定されていれば再生
+        if (this.externalBuffer) {
+          this.externalSource = this.ctx.createBufferSource();
+          this.externalSource.buffer = this.externalBuffer;
+          this.externalSource.loop = true;
+          this.externalSource.connect(this.bgmFilter);
+          this.externalSource.start(this.startTime);
+        }
+
+        // 先読みスケジューラ起動
+        this.schedulerTimer = window.setInterval(() => this._scheduler(), CONFIG.LOOKAHEAD_MS);
+      }
+
+      /** 停止 */
+      stop() {
+        this.isPlaying = false;
+        this.isPaused = false;
+        if (this.schedulerTimer !== null) {
+          clearInterval(this.schedulerTimer);
+          this.schedulerTimer = null;
+        }
+        if (this.externalSource) {
+          try { this.externalSource.stop(); } catch (_) {}
+          this.externalSource.disconnect();
+          this.externalSource = null;
+        }
+      }
+
+      /** ポーズ（AudioContextごと一時停止して拍ズレを完全に防ぐ） */
+      pause() {
+        if (!this.ctx || !this.isPlaying || this.isPaused) return;
+        this.isPaused = true;
+        if (this.schedulerTimer !== null) {
+          clearInterval(this.schedulerTimer);
+          this.schedulerTimer = null;
+        }
+        this.ctx.suspend();
+      }
+
+      /** 再開 */
+      resume() {
+        if (!this.ctx || !this.isPlaying || !this.isPaused) return;
+        this.isPaused = false;
+        this.ctx.resume();
+        if (this.schedulerTimer === null) {
+          this.schedulerTimer = window.setInterval(() => this._scheduler(), CONFIG.LOOKAHEAD_MS);
+        }
+      }
+
+      /** フィーバー時のフィルター開閉 */
+      setFeverFilter(active, immediate = false) {
+        if (!this.ctx || !this.bgmFilter) return;
+        this.feverActive = active;
+        const targetFreq = active ? 9500 : 1850;
+        const now = this.ctx.currentTime;
+        if (immediate) {
+          this.bgmFilter.frequency.setValueAtTime(targetFreq, now);
+        } else {
+          this.bgmFilter.frequency.cancelScheduledValues(now);
+          this.bgmFilter.frequency.setTargetAtTime(targetFreq, now, 0.14);
+        }
+      }
+
+      /** 現在の拍情報（マスタークロック基準）を返す */
+      getBeatInfo() {
+        if (!this.ctx || !this.isPlaying) {
+          return { elapsed: 0, beatFloat: 0, beatIndex: 0, phase: 0, distToBeatSec: 999 };
+        }
+        const elapsed = Math.max(0, this.ctx.currentTime - this.startTime);
+        const beatFloat = elapsed / this.beatDuration;
+        const beatIndex = Math.floor(beatFloat);
+        const phase = beatFloat - beatIndex; // 0.0〜1.0
+        const distToNearestBeat = Math.min(phase, 1 - phase) * this.beatDuration;
+        return { elapsed, beatFloat, beatIndex, phase, distToBeatSec: distToNearestBeat };
+      }
+
+      /** 現在時刻がオンビート判定窓内か */
+      isOnBeat(windowSec = CONFIG.BEAT_WINDOW) {
+        return this.getBeatInfo().distToBeatSec <= windowSec;
+      }
+
+      /** 先読みスケジューラ */
+      _scheduler() {
+        if (!this.ctx || !this.isPlaying || this.isPaused) return;
+        while (this.nextNoteTime < this.ctx.currentTime + CONFIG.SCHEDULE_AHEAD_SEC) {
+          if (!this.externalBuffer) {
+            this._scheduleSynthStep(this.currentStep, this.nextNoteTime);
+          }
+          this.nextNoteTime += this.stepDuration;
+          this.currentStep = (this.currentStep + 1) % 32; // 2小節ループ
+        }
+      }
+
+      /** 16分音符単位でキック・ハイハット・ベース・シンセを合成 */
+      _scheduleSynthStep(step, time) {
+        // 4つ打ちキック (0, 4, 8, 12, ...)
+        if (step % 4 === 0) {
+          this._playKick(time, step % 16 === 0 ? 1.0 : 0.85);
+        }
+        // スネア／クラップ (4, 12, 20, 28)
+        if (step % 8 === 4) {
+          this._playClap(time);
+        }
+        // ハイハット（裏拍強調＋16分刻み）
+        if (step % 4 === 2) {
+          this._playHiHat(time, true);
+        } else if (step % 2 === 1) {
+          this._playHiHat(time, false);
+        }
+        // ベースライン（ネオンシンセ風マイナー進行）
+        const bassPattern = [
+          55.0, 0, 55.0, 65.41,  55.0, 0, 73.42, 0,
+          49.0, 0, 49.0, 55.0,   65.41, 0, 73.42, 82.41,
+          55.0, 0, 55.0, 65.41,  55.0, 0, 82.41, 0,
+          43.65, 0, 49.0, 0,     65.41, 73.42, 82.41, 0
+        ];
+        const freq = bassPattern[step];
+        if (freq > 0) {
+          this._playBass(time, freq, this.stepDuration * 0.9);
+        }
+        // フィーバー中は高音アルペジオを追加して高揚感アップ
+        if (this.feverActive && step % 2 === 0) {
+          const arp = [440, 523.25, 659.25, 783.99, 659.25, 523.25, 587.33, 659.25];
+          this._playArp(time, arp[(step / 2) % arp.length]);
+        }
+      }
+
+      _playKick(time, accent) {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(145, time);
+        osc.frequency.exponentialRampToValueAtTime(38, time + 0.11);
+
+        gain.gain.setValueAtTime(0.95 * accent, time);
+        gain.gain.exponentialRampToValueAtTime(0.001, time + 0.16);
+
+        osc.connect(gain);
+        gain.connect(this.bgmFilter);
+        osc.start(time);
+        osc.stop(time + 0.17);
+      }
+
+      _playClap(time) {
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuffer;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = 1400;
+        filter.Q.value = 1.2;
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.24, time);
+        gain.gain.exponentialRampToValueAtTime(0.001, time + 0.09);
+
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.bgmFilter);
+        src.start(time);
+        src.stop(time + 0.1);
+      }
+
+      _playHiHat(time, open) {
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuffer;
+        const hp = this.ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = open ? 6500 : 8500;
+
+        const gain = this.ctx.createGain();
+        const dur = open ? 0.08 : 0.032;
+        gain.gain.setValueAtTime(open ? 0.22 : 0.11, time);
+        gain.gain.exponentialRampToValueAtTime(0.001, time + dur);
+
+        src.connect(hp);
+        hp.connect(gain);
+        gain.connect(this.bgmFilter);
+        src.start(time);
+        src.stop(time + dur + 0.01);
+      }
+
+      _playBass(time, freq, dur) {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(freq, time);
+
+        gain.gain.setValueAtTime(0.28, time);
+        gain.gain.exponentialRampToValueAtTime(0.001, time + dur);
+
+        osc.connect(gain);
+        gain.connect(this.bgmFilter);
+        osc.start(time);
+        osc.stop(time + dur + 0.01);
+      }
+
+      _playArp(time, freq) {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, time);
+
+        gain.gain.setValueAtTime(0.14, time);
+        gain.gain.exponentialRampToValueAtTime(0.001, time + 0.11);
+
+        osc.connect(gain);
+        gain.connect(this.bgmFilter);
+        osc.start(time);
+        osc.stop(time + 0.12);
+      }
+
+      // ---- 効果音（SFX）群 ----
+      playShoot(onBeat) {
+        if (!this.ctx || this.isPaused) return;
+        const t = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = onBeat ? 'triangle' : 'square';
+        osc.frequency.setValueAtTime(onBeat ? 660 : 420, t);
+        osc.frequency.exponentialRampToValueAtTime(onBeat ? 260 : 180, t + 0.06);
+        gain.gain.setValueAtTime(onBeat ? 0.16 : 0.09, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.065);
+        osc.connect(gain);
+        gain.connect(this.sfxGain);
+        osc.start(t);
+        osc.stop(t + 0.07);
+      }
+
+      playHit(onBeat, isCrit) {
+        if (!this.ctx || this.isPaused) return;
+        const t = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = onBeat ? 'sine' : 'triangle';
+        const baseFreq = onBeat ? (isCrit ? 1180 : 920) : (isCrit ? 700 : 480);
+        osc.frequency.setValueAtTime(baseFreq, t);
+        osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.55, t + 0.07);
+        gain.gain.setValueAtTime(onBeat ? 0.22 : 0.13, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
+        osc.connect(gain);
+        gain.connect(this.sfxGain);
+        osc.start(t);
+        osc.stop(t + 0.08);
+      }
+
+      playDash(onBeat) {
+        if (!this.ctx || this.isPaused) return;
+        const t = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = onBeat ? 'sawtooth' : 'sine';
+        osc.frequency.setValueAtTime(onBeat ? 320 : 220, t);
+        osc.frequency.exponentialRampToValueAtTime(onBeat ? 1120 : 520, t + 0.15);
+        gain.gain.setValueAtTime(onBeat ? 0.28 : 0.14, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+        osc.connect(gain);
+        gain.connect(this.sfxGain);
+        osc.start(t);
+        osc.stop(t + 0.19);
+      }
+
+      playExplosion(isBoss = false) {
+        if (!this.ctx || this.isPaused) return;
+        const t = this.ctx.currentTime;
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuffer;
+        const lp = this.ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(isBoss ? 900 : 1200, t);
+        lp.frequency.exponentialRampToValueAtTime(140, t + (isBoss ? 0.42 : 0.16));
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(isBoss ? 0.45 : 0.2, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + (isBoss ? 0.44 : 0.18));
+
+        src.connect(lp);
+        lp.connect(gain);
+        gain.connect(this.sfxGain);
+        src.start(t);
+        src.stop(t + (isBoss ? 0.45 : 0.19));
+      }
+
+      playPlayerDamage() {
+        if (!this.ctx || this.isPaused) return;
+        const t = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(190, t);
+        osc.frequency.linearRampToValueAtTime(75, t + 0.2);
+        gain.gain.setValueAtTime(0.32, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+        osc.connect(gain);
+        gain.connect(this.sfxGain);
+        osc.start(t);
+        osc.stop(t + 0.23);
+      }
+
+      playGem() {
+        if (!this.ctx || this.isPaused) return;
+        const t = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, t);
+        osc.frequency.exponentialRampToValueAtTime(1320, t + 0.055);
+        gain.gain.setValueAtTime(0.11, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+        osc.connect(gain);
+        gain.connect(this.sfxGain);
+        osc.start(t);
+        osc.stop(t + 0.065);
+      }
+
+      playLevelUp() {
+        if (!this.ctx) return;
+        const t = this.ctx.currentTime;
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        notes.forEach((f, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(f, t + idx * 0.055);
+          gain.gain.setValueAtTime(0.22, t + idx * 0.055);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + idx * 0.055 + 0.22);
+          osc.connect(gain);
+          gain.connect(this.sfxGain);
+          osc.start(t + idx * 0.055);
+          osc.stop(t + idx * 0.055 + 0.24);
+        });
+      }
+
+      playFeverStart() {
+        if (!this.ctx || this.isPaused) return;
+        const t = this.ctx.currentTime;
+        const notes = [440, 554.37, 659.25, 880, 1108.73];
+        notes.forEach((f, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(f, t + idx * 0.04);
+          gain.gain.setValueAtTime(0.18, t + idx * 0.04);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + idx * 0.04 + 0.28);
+          osc.connect(gain);
+          gain.connect(this.sfxGain);
+          osc.start(t + idx * 0.04);
+          osc.stop(t + idx * 0.04 + 0.3);
+        });
+      }
+    }
+
+    // =========================================================================
+    // ローグライク強化定義（レアリティ重み付き・重ねがけ可能）
+    // =========================================================================
+    const UPGRADES = [
+      {
+        id: 'atkSpeed',
+        name: 'テンポブースト',
+        rarity: 'common',
+        weight: 28,
+        desc: '自動攻撃の連射速度 +18%',
+        apply: (s) => { s.attackSpeedMult *= 1.18; }
+      },
+      {
+        id: 'damage',
+        name: 'ネオンアンプ',
+        rarity: 'common',
+        weight: 28,
+        desc: '基礎攻撃ダメージ +24%',
+        apply: (s) => { s.damageMult *= 1.24; }
+      },
+      {
+        id: 'range',
+        name: 'レンジ拡張',
+        rarity: 'common',
+        weight: 22,
+        desc: '攻撃射程 +22%・爆発範囲 +20%',
+        apply: (s) => { s.rangeMult *= 1.22; s.explosionRadiusMult *= 1.20; }
+      },
+      {
+        id: 'moveSpeed',
+        name: 'ステップ加速',
+        rarity: 'common',
+        weight: 22,
+        desc: '移動速度 +14%・ダッシュCD -10%',
+        apply: (s) => { s.moveSpeedMult *= 1.14; s.dashCdMult *= 0.90; }
+      },
+      {
+        id: 'crit',
+        name: 'クリティカルビート',
+        rarity: 'rare',
+        weight: 16,
+        desc: 'クリティカル率 +12%・倍率 +0.25',
+        apply: (s) => { s.critChance += 0.12; s.critMult += 0.25; }
+      },
+      {
+        id: 'pierce',
+        name: 'レーザー貫通',
+        rarity: 'rare',
+        weight: 14,
+        desc: '弾の貫通数 +1',
+        apply: (s) => { s.pierce += 1; }
+      },
+      {
+        id: 'explode',
+        name: 'チェインバースト',
+        rarity: 'rare',
+        weight: 14,
+        desc: '敵撃破時に周囲へ爆発ダメージ（重複で威力＆範囲UP）',
+        apply: (s) => { s.explodeLevel += 1; }
+      },
+      {
+        id: 'multishot',
+        name: 'マルチパルス',
+        rarity: 'epic',
+        weight: 8,
+        desc: '同時発射弾数 +1（拡散発射）',
+        apply: (s) => { s.multishot += 1; }
+      },
+      {
+        id: 'vitality',
+        name: 'シールドリペア',
+        rarity: 'common',
+        weight: 16,
+        desc: '最大HP +25 ＆ HPを35回復',
+        apply: (s, player) => {
+          player.maxHp += 25;
+          player.hp = Math.min(player.maxHp, player.hp + 35);
+        }
+      }
+    ];
+
+    // =========================================================================
+    // Three.js シーン初期化（ローポリ・フラットシェーディング・ネオン配色）
+    // =========================================================================
+    const canvas = document.getElementById('game-canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setClearColor(0x060814, 1);
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x060814, 0.015);
+
+    const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.5, 160);
+    camera.position.set(CONFIG.CAMERA_OFFSET.x, CONFIG.CAMERA_OFFSET.y, CONFIG.CAMERA_OFFSET.z);
+    camera.lookAt(0, 0, 0);
+
+    // 簡易ライティング（環境光＋指向性ライト）
+    const ambientLight = new THREE.AmbientLight(0x8899cc, 0.95);
+    scene.add(ambientLight);
+
+    const dirLight = new THREE.DirectionalLight(0xeef6ff, 1.35);
+    dirLight.position.set(16, 32, 18);
+    scene.add(dirLight);
+
+    const rimLight = new THREE.DirectionalLight(0xff2a85, 0.55);
+    rimLight.position.set(-18, 12, -16);
+    scene.add(rimLight);
+
+    // ---- 円形アリーナ構築 ----
+    const arenaGroup = new THREE.Group();
+    scene.add(arenaGroup);
+
+    const floorGeo = new THREE.CylinderGeometry(CONFIG.ARENA_RADIUS, CONFIG.ARENA_RADIUS + 0.6, 0.8, 36);
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: 0x0e1428,
+      roughness: 0.85,
+      metalness: 0.2,
+      flatShading: true
+    });
+    const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+    floorMesh.position.y = -0.4;
+    arenaGroup.add(floorMesh);
+
+    // グリッド（床模様）
+    const gridHelper = new THREE.PolarGridHelper(CONFIG.ARENA_RADIUS - 0.3, 16, 6, 48, 0x1b2b52, 0x13203f);
+    gridHelper.position.y = 0.02;
+    arenaGroup.add(gridHelper);
+
+    // アリーナ外周ネオンリング（拍に合わせて脈動）
+    const outerRingGeo = new THREE.TorusGeometry(CONFIG.ARENA_RADIUS, 0.22, 8, 48);
+    const outerRingMat = new THREE.MeshBasicMaterial({ color: 0x00f5ff });
+    const outerRing = new THREE.Mesh(outerRingGeo, outerRingMat);
+    outerRing.rotation.x = Math.PI / 2;
+    outerRing.position.y = 0.16;
+    arenaGroup.add(outerRing);
+
+    // 内側装飾リング
+    const innerRingGeo = new THREE.TorusGeometry(CONFIG.ARENA_RADIUS * 0.48, 0.08, 6, 36);
+    const innerRingMat = new THREE.MeshBasicMaterial({ color: 0x2a3b6e });
+    const innerRing = new THREE.Mesh(innerRingGeo, innerRingMat);
+    innerRing.rotation.x = Math.PI / 2;
+    innerRing.position.y = 0.05;
+    arenaGroup.add(innerRing);
+
+    // =========================================================================
+    // 共有Geometry & Material（オブジェクトプールで使い回し、GC負荷を抑制）
+    // =========================================================================
+    const SHARED_GEO = {
+      enemyNormal: new THREE.BoxGeometry(1.15, 1.15, 1.15),
+      enemyFast: new THREE.ConeGeometry(0.68, 1.45, 5),
+      enemyTank: new THREE.IcosahedronGeometry(0.95, 0),
+      enemyBoss: new THREE.OctahedronGeometry(2.15, 0),
+      bossRing: new THREE.TorusGeometry(2.8, 0.16, 6, 16),
+      bullet: new THREE.OctahedronGeometry(0.26, 0),
+      gem: new THREE.OctahedronGeometry(0.32, 0),
+      particle: new THREE.BoxGeometry(0.28, 0.28, 0.28),
+      shockwave: new THREE.RingGeometry(0.75, 1.0, 28)
+    };
+
+    const SHARED_MAT = {
+      enemyNormal: new THREE.MeshStandardMaterial({ color: 0xff3b7f, roughness: 0.45, flatShading: true }),
+      enemyFast: new THREE.MeshStandardMaterial({ color: 0xffe600, roughness: 0.4, flatShading: true }),
+      enemyTank: new THREE.MeshStandardMaterial({ color: 0xb54cff, roughness: 0.5, flatShading: true }),
+      enemyBoss: new THREE.MeshStandardMaterial({ color: 0xff1e56, emissive: 0x550018, roughness: 0.35, flatShading: true }),
+      bossRing: new THREE.MeshBasicMaterial({ color: 0xffae00 }),
+      whiteFlash: new THREE.MeshBasicMaterial({ color: 0xffffff }),
+      bulletNormal: new THREE.MeshBasicMaterial({ color: 0x66f7ff }),
+      bulletOnBeat: new THREE.MeshBasicMaterial({ color: 0xff33cc }),
+      gemSmall: new THREE.MeshBasicMaterial({ color: 0x2cff88 }),
+      gemLarge: new THREE.MeshBasicMaterial({ color: 0x00f5ff }),
+      telegraph: new THREE.MeshBasicMaterial({ color: 0xff1744, transparent: true, opacity: 0.48, side: THREE.DoubleSide })
+    };
+
+    // パーティクル・衝撃波用の色キャッシュマテリアル
+    const particleMatCache = new Map();
+    function getParticleMaterial(hexColor) {
+      let mat = particleMatCache.get(hexColor);
+      if (!mat) {
+        mat = new THREE.MeshBasicMaterial({ color: hexColor });
+        particleMatCache.set(hexColor, mat);
+      }
+      return mat;
+    }
+
+    // ---- プレイヤーキャラクター（ローポリ・カプセル型） ----
+    const playerGroup = new THREE.Group();
+    const playerBodyMat = new THREE.MeshStandardMaterial({
+      color: 0x00f5ff,
+      emissive: 0x004455,
+      roughness: 0.35,
+      flatShading: true
+    });
+    const playerBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.55, 0.85, 4, 8), playerBodyMat);
+    playerBody.position.y = 0.95;
+    playerGroup.add(playerBody);
+
+    // 進行方向が分かるネオンバイザー
+    const visorMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.72, 0.24, 0.34),
+      new THREE.MeshBasicMaterial({ color: 0xffe600 })
+    );
+    visorMesh.position.set(0, 1.25, 0.45);
+    playerGroup.add(visorMesh);
+
+    // 足元のビートリング
+    const playerRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.78, 0.96, 20),
+      new THREE.MeshBasicMaterial({ color: 0x00f5ff, side: THREE.DoubleSide, transparent: true, opacity: 0.75 })
+    );
+    playerRing.rotation.x = -Math.PI / 2;
+    playerRing.position.y = 0.06;
+    playerGroup.add(playerRing);
+    scene.add(playerGroup);
+
+    // ボス突進の攻撃予兆ライン（使い回し・Y軸回転で確実に進行方向へ一致させる）
+    const bossTelegraphGroup = new THREE.Group();
+    const bossTelegraphPlane = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 1), SHARED_MAT.telegraph);
+    bossTelegraphPlane.rotation.x = -Math.PI / 2;
+    bossTelegraphPlane.position.set(0, 0.09, 0.5); // 原点から +Z 方向へ伸びる
+    bossTelegraphGroup.add(bossTelegraphPlane);
+    bossTelegraphGroup.visible = false;
+    scene.add(bossTelegraphGroup);
+
+    // =========================================================================
+    // オブジェクトプール構築（弾・ジェム・パーティクル・衝撃波・ダメージ表示）
+    // =========================================================================
+    const bulletPool = [];
+    for (let i = 0; i < CONFIG.POOL_BULLETS; i++) {
+      const mesh = new THREE.Mesh(SHARED_GEO.bullet, SHARED_MAT.bulletNormal);
+      mesh.visible = false;
+      scene.add(mesh);
+      bulletPool.push({
+        active: false, mesh,
+        x: 0, z: 0, vx: 0, vz: 0,
+        damage: 0, rangeLeft: 0, pierceLeft: 0,
+        onBeatShot: false, hitSet: new Set()
+      });
+    }
+
+    const gemPool = [];
+    for (let i = 0; i < CONFIG.POOL_GEMS; i++) {
+      const mesh = new THREE.Mesh(SHARED_GEO.gem, SHARED_MAT.gemSmall);
+      mesh.visible = false;
+      scene.add(mesh);
+      gemPool.push({ active: false, mesh, x: 0, z: 0, xp: 1, bobPhase: Math.random() * Math.PI * 2 });
+    }
+
+    const particlePool = [];
+    for (let i = 0; i < CONFIG.POOL_PARTICLES; i++) {
+      const mesh = new THREE.Mesh(SHARED_GEO.particle, getParticleMaterial(0xffffff));
+      mesh.visible = false;
+      scene.add(mesh);
+      particlePool.push({ active: false, mesh, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 1, scale: 1 });
+    }
+
+    const shockwavePool = [];
+    for (let i = 0; i < CONFIG.POOL_SHOCKWAVES; i++) {
+      const mat = new THREE.MeshBasicMaterial({ color: 0x00f5ff, transparent: true, opacity: 0.9, side: THREE.DoubleSide });
+      const mesh = new THREE.Mesh(SHARED_GEO.shockwave, mat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.visible = false;
+      scene.add(mesh);
+      shockwavePool.push({ active: false, mesh, mat, life: 0, maxLife: 0.32, maxRadius: 5 });
+    }
+
+    // ダメージポップアップDOMプール
+    const damageLayer = document.getElementById('damage-layer');
+    const dmgTextPool = [];
+    for (let i = 0; i < CONFIG.POOL_DAMAGE_TEXTS; i++) {
+      const el = document.createElement('div');
+      el.className = 'dmg-popup normal';
+      damageLayer.appendChild(el);
+      dmgTextPool.push({ active: false, el, wx: 0, wy: 0, wz: 0, life: 0, maxLife: 0.65, rise: 1.8 });
+    }
+
+    // ビートバー用マーカーDOMプール
+    const beatTrackEl = document.getElementById('beat-track');
+    const beatCenterRingEl = document.getElementById('beat-center-ring');
+    const beatFeedbackEl = document.getElementById('beat-feedback');
+    const beatMarkers = [];
+    for (let i = 0; i < 12; i++) {
+      const leftEl = document.createElement('div');
+      leftEl.className = 'beat-marker';
+      const rightEl = document.createElement('div');
+      rightEl.className = 'beat-marker';
+      beatTrackEl.appendChild(leftEl);
+      beatTrackEl.appendChild(rightEl);
+      beatMarkers.push({ leftEl, rightEl });
+    }
+
+    // =========================================================================
+    // ゲームステート
+    // =========================================================================
+    const audio = new AudioManager(CONFIG.BPM);
+
+    const STATE = {
+      mode: 'TITLE', // TITLE | PLAYING | PAUSED | LEVELUP | GAMEOVER
+      elapsedTime: 0,
+      wave: 1,
+      wavePendingSpawns: 0,
+      waveBossSpawned: false,
+      kills: 0,
+      lastBeatIndex: -1,
+
+      // プレイヤー状態
+      player: {
+        x: 0, z: 0, dirX: 0, dirZ: 1,
+        hp: CONFIG.PLAYER_MAX_HP,
+        maxHp: CONFIG.PLAYER_MAX_HP,
+        invincibleTimer: 0,
+        dashCooldown: 0,
+        dashTimer: 0,
+        dashVx: 0, dashVz: 0,
+        attackTimer: 0,
+        level: 1,
+        xp: 0,
+        xpRequired: CONFIG.XP_BASE_REQUIRED
+      },
+
+      // ローグライク強化ステータス
+      stats: null,
+      upgradeStacks: {},
+      currentChoices: [],
+
+      // グルーヴ・フィーバー・コンボ
+      groove: 0,
+      feverTimer: 0,
+      combo: 0,
+      comboTimer: 0,
+
+      // 演出用タイマー
+      hitstopTimer: 0,
+      shakeIntensity: 0,
+      slowMoTimer: 0,
+      beatFeedbackTimer: 0,
+      ringPulse: 0,
+
+      // アクティブな敵配列
+      enemies: [],
+      activeBoss: null
+    };
+
+    // 入力状態
+    const keys = Object.create(null);
+    const tmpVec3 = new THREE.Vector3();
+
+    // =========================================================================
+    // DOM参照キャッシュ
+    // =========================================================================
+    const ui = {
+      hud: document.getElementById('hud'),
+      hpText: document.getElementById('hp-text'),
+      hpFill: document.getElementById('hp-fill'),
+      lvText: document.getElementById('lv-text'),
+      xpText: document.getElementById('xp-text'),
+      xpFill: document.getElementById('xp-fill'),
+      grooveText: document.getElementById('groove-text'),
+      grooveFill: document.getElementById('groove-fill'),
+      dashText: document.getElementById('dash-text'),
+      dashFill: document.getElementById('dash-fill'),
+      waveLabel: document.getElementById('wave-label'),
+      timeLabel: document.getElementById('time-label'),
+      feverBadge: document.getElementById('fever-badge'),
+      feverVignette: document.getElementById('fever-vignette'),
+      comboBox: document.getElementById('combo-box'),
+      comboCount: document.getElementById('combo-count'),
+      comboMult: document.getElementById('combo-mult'),
+      killLabel: document.getElementById('kill-label'),
+      bossBarWrap: document.getElementById('boss-bar-wrap'),
+      bossTitle: document.getElementById('boss-title'),
+      bossHpText: document.getElementById('boss-hp-text'),
+      bossHpFill: document.getElementById('boss-hp-fill'),
+      screenFlash: document.getElementById('screen-flash'),
+      titleOverlay: document.getElementById('title-overlay'),
+      pauseOverlay: document.getElementById('pause-overlay'),
+      levelupOverlay: document.getElementById('levelup-overlay'),
+      gameoverOverlay: document.getElementById('gameover-overlay'),
+      upgradeCards: document.getElementById('upgrade-cards'),
+      resWave: document.getElementById('res-wave'),
+      resKills: document.getElementById('res-kills'),
+      resTime: document.getElementById('res-time')
+    };
+
+    // =========================================================================
+    // 初期化・リセット処理
+    // =========================================================================
+    function createInitialStats() {
+      return {
+        attackSpeedMult: 1.0,
+        damageMult: 1.0,
+        rangeMult: 1.0,
+        moveSpeedMult: 1.0,
+        dashCdMult: 1.0,
+        critChance: CONFIG.BASE_CRIT_CHANCE,
+        critMult: CONFIG.CRIT_MULTIPLIER,
+        pierce: 0,
+        explodeLevel: 0,
+        explosionRadiusMult: 1.0,
+        multishot: 1
+      };
+    }
+
+    function clearAllPools() {
+      for (const b of bulletPool) { b.active = false; b.mesh.visible = false; }
+      for (const g of gemPool) { g.active = false; g.mesh.visible = false; }
+      for (const p of particlePool) { p.active = false; p.mesh.visible = false; }
+      for (const s of shockwavePool) { s.active = false; s.mesh.visible = false; }
+      for (const d of dmgTextPool) { d.active = false; d.el.style.display = 'none'; }
+      for (const e of STATE.enemies) {
+        scene.remove(e.root);
+      }
+      STATE.enemies.length = 0;
+      STATE.activeBoss = null;
+      bossTelegraphGroup.visible = false;
+      ui.bossBarWrap.style.display = 'none';
+    }
+
+    function resetGame() {
+      clearAllPools();
+      STATE.elapsedTime = 0;
+      STATE.wave = 1;
+      STATE.kills = 0;
+      STATE.lastBeatIndex = -1;
+
+      STATE.player = {
+        x: 0, z: 0, dirX: 0, dirZ: 1,
+        hp: CONFIG.PLAYER_MAX_HP,
+        maxHp: CONFIG.PLAYER_MAX_HP,
+        invincibleTimer: 0,
+        dashCooldown: 0,
+        dashTimer: 0,
+        dashVx: 0, dashVz: 0,
+        attackTimer: 0,
+        level: 1,
+        xp: 0,
+        xpRequired: CONFIG.XP_BASE_REQUIRED
+      };
+
+      STATE.stats = createInitialStats();
+      STATE.upgradeStacks = {};
+      STATE.currentChoices = [];
+      STATE.groove = 0;
+      STATE.feverTimer = 0;
+      STATE.combo = 0;
+      STATE.comboTimer = 0;
+      STATE.hitstopTimer = 0;
+      STATE.shakeIntensity = 0;
+      STATE.slowMoTimer = 0;
+      STATE.beatFeedbackTimer = 0;
+      STATE.ringPulse = 0;
+
+      playerGroup.position.set(0, 0, 0);
+      playerGroup.rotation.y = 0;
+      playerGroup.visible = true;
+      camera.position.set(CONFIG.CAMERA_OFFSET.x, CONFIG.CAMERA_OFFSET.y, CONFIG.CAMERA_OFFSET.z);
+      camera.lookAt(0, 0, 0);
+
+      ui.feverVignette.classList.remove('active');
+      ui.feverBadge.style.display = 'none';
+
+      setupWave(1);
+      updateHUD();
+    }
+
+    function setupWave(waveNum) {
+      STATE.wave = waveNum;
+      STATE.wavePendingSpawns = CONFIG.WAVE_BASE_ENEMY_COUNT + (waveNum - 1) * CONFIG.WAVE_ADD_ENEMY_COUNT;
+      STATE.waveBossSpawned = false;
+      ui.waveLabel.textContent = `WAVE ${waveNum}`;
+      if (waveNum > 1) {
+        spawnDamageText(STATE.player.x, 2.4, STATE.player.z, `WAVE ${waveNum}`, 'info');
+      }
+    }
+
+    async function startGame() {
+      await audio.init();
+      resetGame();
+      audio.start();
+
+      STATE.mode = 'PLAYING';
+      ui.titleOverlay.classList.add('hidden');
+      ui.pauseOverlay.classList.add('hidden');
+      ui.levelupOverlay.classList.add('hidden');
+      ui.gameoverOverlay.classList.add('hidden');
+      ui.hud.style.display = 'block';
+    }
+
+    function togglePause() {
+      if (STATE.mode === 'PLAYING') {
+        STATE.mode = 'PAUSED';
+        audio.pause();
+        ui.pauseOverlay.classList.remove('hidden');
+      } else if (STATE.mode === 'PAUSED') {
+        STATE.mode = 'PLAYING';
+        audio.resume();
+        ui.pauseOverlay.classList.add('hidden');
+      }
+    }
+
+    function triggerGameOver() {
+      STATE.mode = 'GAMEOVER';
+      audio.stop();
+      ui.resWave.textContent = STATE.wave;
+      ui.resKills.textContent = STATE.kills;
+      ui.resTime.textContent = formatTime(STATE.elapsedTime);
+      ui.gameoverOverlay.classList.remove('hidden');
+    }
+
+    // =========================================================================
+    // エフェクト・プール生成ヘルパー
+    // =========================================================================
+    function triggerScreenFlash(color = '#ffffff', opacity = 0.45) {
+      ui.screenFlash.style.background = color;
+      ui.screenFlash.style.opacity = String(opacity);
+      requestAnimationFrame(() => {
+        ui.screenFlash.style.opacity = '0';
+      });
+    }
+
+    function showBeatFeedback(text, color = '#00f5ff') {
+      beatFeedbackEl.textContent = text;
+      beatFeedbackEl.style.color = color;
+      beatFeedbackEl.style.textShadow = `0 0 12px ${color}`;
+      beatFeedbackEl.style.opacity = '1';
+      STATE.beatFeedbackTimer = 0.42;
+    }
+
+    function spawnShockwave(x, z, maxRadius, hexColor = 0x00f5ff, duration = 0.34) {
+      for (const s of shockwavePool) {
+        if (!s.active) {
+          s.active = true;
+          s.life = duration;
+          s.maxLife = duration;
+          s.maxRadius = maxRadius;
+          s.mat.color.setHex(hexColor);
+          s.mat.opacity = 0.92;
+          s.mesh.position.set(x, 0.14, z);
+          s.mesh.scale.set(0.2, 0.2, 1);
+          s.mesh.visible = true;
+          return;
+        }
+      }
+    }
+
+    function spawnParticles(x, y, z, hexColor, baseCount = 10, speed = 8) {
+      const count = STATE.feverTimer > 0 ? Math.round(baseCount * 1.75) : baseCount;
+      const mat = getParticleMaterial(hexColor);
+      let spawned = 0;
+      for (const p of particlePool) {
+        if (!p.active) {
+          p.active = true;
+          p.mesh.material = mat;
+          p.x = x; p.y = y; p.z = z;
+          const angle = Math.random() * Math.PI * 2;
+          const spd = speed * (0.45 + Math.random() * 0.85);
+          p.vx = Math.cos(angle) * spd;
+          p.vz = Math.sin(angle) * spd;
+          p.vy = 2.5 + Math.random() * 5.5;
+          p.maxLife = 0.28 + Math.random() * 0.32;
+          p.life = p.maxLife;
+          p.scale = 0.7 + Math.random() * 0.9;
+          p.mesh.position.set(x, y, z);
+          p.mesh.scale.setScalar(p.scale);
+          p.mesh.visible = true;
+          spawned++;
+          if (spawned >= count) break;
+        }
+      }
+    }
+
+    function spawnDamageText(wx, wy, wz, text, styleClass = 'normal') {
+      for (const d of dmgTextPool) {
+        if (!d.active) {
+          d.active = true;
+          d.wx = wx + (Math.random() - 0.5) * 0.45;
+          d.wy = wy;
+          d.wz = wz + (Math.random() - 0.5) * 0.45;
+          d.maxLife = styleClass.includes('crit') ? 0.78 : 0.6;
+          d.life = d.maxLife;
+          d.rise = styleClass.includes('crit') ? 2.4 : 1.7;
+          d.el.textContent = text;
+          d.el.className = `dmg-popup ${styleClass}`;
+          d.el.style.display = 'block';
+          d.el.style.opacity = '1';
+          return;
+        }
+      }
+    }
+
+    function spawnGem(x, z, xp) {
+      for (const g of gemPool) {
+        if (!g.active) {
+          g.active = true;
+          g.x = x + (Math.random() - 0.5) * 0.8;
+          g.z = z + (Math.random() - 0.5) * 0.8;
+          g.xp = xp;
+          g.mesh.material = xp >= 10 ? SHARED_MAT.gemLarge : SHARED_MAT.gemSmall;
+          const scl = xp >= 10 ? 1.45 : 1.0;
+          g.mesh.scale.setScalar(scl);
+          g.mesh.position.set(g.x, 0.5, g.z);
+          g.mesh.visible = true;
+          return;
+        }
+      }
+    }
+
+    // =========================================================================
+    // 敵スポーン（拍同期）＆ボス生成
+    // =========================================================================
+    function createEnemy(type, x, z) {
+      const waveScale = Math.pow(CONFIG.ENEMY_HP_SCALE_PER_WAVE, STATE.wave - 1);
+      const root = new THREE.Group();
+      root.position.set(x, 0, z);
+
+      let mesh, baseMat, colorHex, hp, speed, radius, contactDmg, xpValue, isBoss = false;
+
+      if (type === 'boss') {
+        isBoss = true;
+        mesh = new THREE.Mesh(SHARED_GEO.enemyBoss, SHARED_MAT.enemyBoss);
+        mesh.position.y = 2.15;
+        root.add(mesh);
+
+        const ring = new THREE.Mesh(SHARED_GEO.bossRing, SHARED_MAT.bossRing);
+        ring.rotation.x = Math.PI / 2;
+        ring.position.y = 2.15;
+        root.add(ring);
+
+        baseMat = SHARED_MAT.enemyBoss;
+        colorHex = 0xff1e56;
+        hp = Math.round(520 * waveScale);
+        speed = 3.6 + Math.min(2.0, STATE.wave * 0.08);
+        radius = 2.1;
+        contactDmg = 24;
+        xpValue = 55;
+      } else if (type === 'fast') {
+        mesh = new THREE.Mesh(SHARED_GEO.enemyFast, SHARED_MAT.enemyFast);
+        mesh.position.y = 0.78;
+        root.add(mesh);
+        baseMat = SHARED_MAT.enemyFast;
+        colorHex = 0xffe600;
+        hp = Math.round(20 * waveScale);
+        speed = 6.2 + Math.min(2.6, STATE.wave * 0.14);
+        radius = 0.68;
+        contactDmg = 10;
+        xpValue = 5;
+      } else if (type === 'tank') {
+        mesh = new THREE.Mesh(SHARED_GEO.enemyTank, SHARED_MAT.enemyTank);
+        mesh.position.y = 0.98;
+        root.add(mesh);
+        baseMat = SHARED_MAT.enemyTank;
+        colorHex = 0xb54cff;
+        hp = Math.round(78 * waveScale);
+        speed = 2.75 + Math.min(1.4, STATE.wave * 0.06);
+        radius = 1.05;
+        contactDmg = 18;
+        xpValue = 11;
+      } else {
+        mesh = new THREE.Mesh(SHARED_GEO.enemyNormal, SHARED_MAT.enemyNormal);
+        mesh.position.y = 0.62;
+        root.add(mesh);
+        baseMat = SHARED_MAT.enemyNormal;
+        colorHex = 0xff3b7f;
+        hp = Math.round(34 * waveScale);
+        speed = 4.0 + Math.min(2.2, STATE.wave * 0.1);
+        radius = 0.75;
+        contactDmg = 12;
+        xpValue = 6;
+      }
+
+      scene.add(root);
+
+      const enemy = {
+        type, isBoss, root, mesh, baseMat, colorHex,
+        x, z, vx: 0, vz: 0, knockX: 0, knockZ: 0,
+        hp, maxHp: hp, speed, radius, contactDmg, xpValue,
+        flashTimer: 0,
+        // ボス突進ステート（拍同期）
+        bossState: 'CHASE', // CHASE | TELEGRAPH | CHARGE | RECOVER
+        bossBeatCounter: 0,
+        chargeDirX: 0, chargeDirZ: 0,
+        chargeTimer: 0
+      };
+
+      STATE.enemies.push(enemy);
+      if (isBoss) {
+        STATE.activeBoss = enemy;
+        ui.bossTitle.textContent = `BOSS WAVE ${STATE.wave} // NEON OVERLORD`;
+        ui.bossBarWrap.style.display = 'block';
+        updateBossBar();
+      }
+      spawnShockwave(x, z, isBoss ? 4.5 : 1.6, colorHex, 0.28);
+    }
+
+    function pickEnemyTypeForWave(wave) {
+      const r = Math.random();
+      if (wave >= 3 && r < 0.22) return 'tank';
+      if (wave >= 2 && r < 0.52) return 'fast';
+      return 'normal';
+    }
+
+    // =========================================================================
+    // 拍同期イベント（オーディオの拍の頭ごとに1回発火）
+    // =========================================================================
+    function onBeatTick(beatIndex) {
+      STATE.ringPulse = 1.0;
+
+      // 1) ボスウェーブなら拍の頭でボスをスポーン
+      if (STATE.wave % CONFIG.BOSS_WAVE_INTERVAL === 0 && !STATE.waveBossSpawned) {
+        STATE.waveBossSpawned = true;
+        const ang = Math.random() * Math.PI * 2;
+        const r = CONFIG.ARENA_RADIUS - 2.4;
+        createEnemy('boss', Math.cos(ang) * r, Math.sin(ang) * r);
+        showBeatFeedback('BOSS APPROACHING!', '#ff2a85');
+        triggerScreenFlash('#ff2a85', 0.35);
+      }
+
+      // 2) 通常の敵を拍の頭でアリーナ外周からスポーン
+      if (STATE.wavePendingSpawns > 0 && STATE.enemies.length < CONFIG.MAX_ACTIVE_ENEMIES) {
+        const batch = Math.min(
+          STATE.wavePendingSpawns,
+          CONFIG.MAX_ACTIVE_ENEMIES - STATE.enemies.length,
+          1 + Math.floor(STATE.wave / 3)
+        );
+        for (let i = 0; i < batch; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const r = CONFIG.ARENA_RADIUS - 0.9;
+          const type = pickEnemyTypeForWave(STATE.wave);
+          createEnemy(type, Math.cos(ang) * r, Math.sin(ang) * r);
+          STATE.wavePendingSpawns--;
+        }
+      }
+
+      // 3) ボスの突進攻撃サイクル（拍の頭に同期して予兆→突進）
+      const boss = STATE.activeBoss;
+      if (boss) {
+        boss.bossBeatCounter++;
+        if (boss.bossState === 'CHASE' && boss.bossBeatCounter >= 4) {
+          // 拍の頭で攻撃予兆（赤いライン）を開始
+          boss.bossState = 'TELEGRAPH';
+          boss.bossBeatCounter = 0;
+          const dx = STATE.player.x - boss.x;
+          const dz = STATE.player.z - boss.z;
+          const len = Math.hypot(dx, dz) || 1;
+          boss.chargeDirX = dx / len;
+          boss.chargeDirZ = dz / len;
+
+          const lineLen = 22;
+          bossTelegraphGroup.position.set(boss.x, 0, boss.z);
+          bossTelegraphGroup.rotation.y = Math.atan2(boss.chargeDirX, boss.chargeDirZ);
+          bossTelegraphGroup.scale.set(1, 1, lineLen);
+          bossTelegraphGroup.visible = true;
+          showBeatFeedback('BOSS CHARGE!', '#ff1744');
+        } else if (boss.bossState === 'TELEGRAPH' && boss.bossBeatCounter >= 2) {
+          // 2拍溜めた後の拍の頭で高速突進開始
+          boss.bossState = 'CHARGE';
+          boss.bossBeatCounter = 0;
+          boss.chargeTimer = BEAT_DURATION * 1.45;
+          bossTelegraphGroup.visible = false;
+          spawnShockwave(boss.x, boss.z, 5.2, 0xff1744, 0.35);
+          audio.playDash(true);
+        } else if (boss.bossState === 'RECOVER' && boss.bossBeatCounter >= 2) {
+          boss.bossState = 'CHASE';
+          boss.bossBeatCounter = 0;
+        }
+      }
+    }
+
+    // =========================================================================
+    // プレイヤーアクション（自動攻撃・ビートダッシュ）
+    // =========================================================================
+    function fireAutoAttack() {
+      const p = STATE.player;
+      const range = CONFIG.BASE_RANGE * STATE.stats.rangeMult;
+
+      // 最寄りの敵を探索
+      let nearest = null;
+      let nearestDistSq = range * range;
+      for (const e of STATE.enemies) {
+        const dx = e.x - p.x;
+        const dz = e.z - p.z;
+        const dSq = dx * dx + dz * dz;
+        if (dSq < nearestDistSq) {
+          nearestDistSq = dSq;
+          nearest = e;
+        }
+      }
+      if (!nearest) return false;
+
+      const baseAngle = Math.atan2(nearest.z - p.z, nearest.x - p.x);
+      const onBeatShot = audio.isOnBeat();
+      const count = STATE.stats.multishot;
+      const spread = 0.16;
+
+      for (let i = 0; i < count; i++) {
+        const offset = (i - (count - 1) / 2) * spread;
+        const ang = baseAngle + offset;
+        spawnBullet(p.x, p.z, Math.cos(ang), Math.sin(ang), onBeatShot);
+      }
+
+      audio.playShoot(onBeatShot);
+      return true;
+    }
+
+    function spawnBullet(x, z, dirX, dirZ, onBeatShot) {
+      for (const b of bulletPool) {
+        if (!b.active) {
+          b.active = true;
+          b.x = x + dirX * 0.7;
+          b.z = z + dirZ * 0.7;
+          b.vx = dirX * CONFIG.BASE_BULLET_SPEED;
+          b.vz = dirZ * CONFIG.BASE_BULLET_SPEED;
+          b.damage = CONFIG.BASE_DAMAGE * STATE.stats.damageMult;
+          b.rangeLeft = CONFIG.BASE_RANGE * STATE.stats.rangeMult;
+          b.pierceLeft = STATE.stats.pierce;
+          b.onBeatShot = onBeatShot;
+          b.hitSet.clear();
+
+          b.mesh.material = onBeatShot ? SHARED_MAT.bulletOnBeat : SHARED_MAT.bulletNormal;
+          b.mesh.scale.setScalar(onBeatShot ? 1.32 : 1.0);
+          b.mesh.position.set(b.x, 0.95, b.z);
+          b.mesh.visible = true;
+          return;
+        }
+      }
+    }
+
+    function triggerBeatDash() {
+      if (STATE.mode !== 'PLAYING') return;
+      const p = STATE.player;
+      if (p.dashCooldown > 0 || p.dashTimer > 0) return;
+
+      const onBeat = audio.isOnBeat();
+      p.dashCooldown = CONFIG.DASH_COOLDOWN * STATE.stats.dashCdMult;
+      p.dashTimer = CONFIG.DASH_DURATION;
+
+      // 移動キー方向優先、未入力なら現在の向き
+      let ix = 0, iz = 0;
+      if (keys['KeyW'] || keys['ArrowUp']) iz -= 1;
+      if (keys['KeyS'] || keys['ArrowDown']) iz += 1;
+      if (keys['KeyA'] || keys['ArrowLeft']) ix -= 1;
+      if (keys['KeyD'] || keys['ArrowRight']) ix += 1;
+
+      if (ix !== 0 || iz !== 0) {
+        const len = Math.hypot(ix, iz);
+        p.dashVx = (ix / len) * CONFIG.DASH_SPEED;
+        p.dashVz = (iz / len) * CONFIG.DASH_SPEED;
+      } else {
+        p.dashVx = p.dirX * CONFIG.DASH_SPEED;
+        p.dashVz = p.dirZ * CONFIG.DASH_SPEED;
+      }
+
+      audio.playDash(onBeat);
+
+      if (onBeat) {
+        // オンビートダッシュ成立：短時間無敵＋周囲衝撃波＋グルーヴ上昇
+        p.invincibleTimer = Math.max(p.invincibleTimer, CONFIG.ONBEAT_DASH_INVINCIBLE);
+        addGroove(CONFIG.GROOVE_ONBEAT_DASH);
+        showBeatFeedback('ON BEAT DASH!', '#00f5ff');
+        spawnShockwave(p.x, p.z, CONFIG.ONBEAT_SHOCKWAVE_RADIUS, 0x00f5ff, 0.36);
+        spawnParticles(p.x, 0.8, p.z, 0x00f5ff, 16, 11);
+        STATE.shakeIntensity = Math.max(STATE.shakeIntensity, 0.25);
+
+        // 周囲の敵へ衝撃波ダメージ＆強いノックバック
+        const shockDmg = CONFIG.BASE_DAMAGE * STATE.stats.damageMult * CONFIG.ONBEAT_SHOCKWAVE_DMG_RATIO;
+        const rSq = CONFIG.ONBEAT_SHOCKWAVE_RADIUS * CONFIG.ONBEAT_SHOCKWAVE_RADIUS;
+        for (let i = STATE.enemies.length - 1; i >= 0; i--) {
+          const e = STATE.enemies[i];
+          const dx = e.x - p.x;
+          const dz = e.z - p.z;
+          const dSq = dx * dx + dz * dz;
+          if (dSq <= rSq) {
+            const d = Math.sqrt(dSq) || 1;
+            damageEnemy(e, shockDmg, true, (dx / d) * 14, (dz / d) * 14);
+          }
+        }
+      } else {
+        // 通常ダッシュ（ペナルティなし）
+        spawnParticles(p.x, 0.6, p.z, 0x88ccff, 6, 5);
+      }
+    }
+
+    // =========================================================================
+    // ダメージ処理・撃破・グルーヴ・レベルアップ
+    // =========================================================================
+    function damageEnemy(enemy, rawDamage, isOnBeat, knockX, knockZ) {
+      if (enemy.hp <= 0) return;
+
+      const isCrit = Math.random() < STATE.stats.critChance;
+      const comboMult = 1 + Math.min(0.6, Math.floor(STATE.combo / 10) * 0.08);
+      let finalDmg = rawDamage * comboMult;
+      if (isOnBeat) finalDmg *= CONFIG.ONBEAT_MULTIPLIER;
+      if (isCrit) finalDmg *= STATE.stats.critMult;
+      finalDmg = Math.max(1, Math.round(finalDmg));
+
+      enemy.hp -= finalDmg;
+      enemy.flashTimer = 0.085;
+      enemy.mesh.material = SHARED_MAT.whiteFlash;
+
+      const knockResist = enemy.isBoss ? 0.12 : (enemy.type === 'tank' ? 0.4 : 1.0);
+      enemy.knockX += knockX * knockResist;
+      enemy.knockZ += knockZ * knockResist;
+
+      // ダメージポップアップ
+      let style = 'normal';
+      let label = String(finalDmg);
+      if (isCrit && isOnBeat) { style = 'crit-onbeat'; label = `${finalDmg}!!`; }
+      else if (isCrit) { style = 'crit'; label = `${finalDmg}!`; }
+      else if (isOnBeat) { style = 'onbeat'; label = `${finalDmg}♪`; }
+
+      spawnDamageText(enemy.x, enemy.isBoss ? 3.2 : 1.6, enemy.z, label, style);
+      audio.playHit(isOnBeat, isCrit);
+
+      if (isOnBeat) {
+        spawnParticles(enemy.x, 0.9, enemy.z, 0x00f5ff, 5, 7);
+      }
+
+      if (enemy.isBoss) {
+        updateBossBar();
+      }
+
+      if (enemy.hp <= 0) {
+        killEnemy(enemy, isOnBeat);
+      }
+    }
+
+    function killEnemy(enemy, isOnBeat) {
+      const idx = STATE.enemies.indexOf(enemy);
+      if (idx === -1) return;
+
+      STATE.enemies.splice(idx, 1);
+      scene.remove(enemy.root);
+
+      STATE.kills++;
+      STATE.combo++;
+      STATE.comboTimer = CONFIG.COMBO_TIMEOUT;
+
+      // グルーヴ上昇
+      addGroove(isOnBeat ? CONFIG.GROOVE_ONBEAT_KILL : CONFIG.GROOVE_NORMAL_KILL);
+
+      // 撃破パーティクル爆発＆ヒットストップ＆シェイク
+      spawnParticles(enemy.x, 0.9, enemy.z, enemy.colorHex, enemy.isBoss ? 48 : 14, enemy.isBoss ? 14 : 9);
+      spawnShockwave(enemy.x, enemy.z, enemy.isBoss ? 8.5 : 2.2, enemy.colorHex, enemy.isBoss ? 0.5 : 0.25);
+      audio.playExplosion(enemy.isBoss);
+
+      STATE.hitstopTimer = Math.max(STATE.hitstopTimer, enemy.isBoss ? CONFIG.HITSTOP_BOSS : CONFIG.HITSTOP_KILL);
+      STATE.shakeIntensity = Math.max(STATE.shakeIntensity, enemy.isBoss ? 0.85 : 0.24);
+
+      if (enemy.isBoss) {
+        STATE.activeBoss = null;
+        bossTelegraphGroup.visible = false;
+        ui.bossBarWrap.style.display = 'none';
+        triggerScreenFlash('#ffe600', 0.45);
+        for (let i = 0; i < 6; i++) {
+          spawnGem(enemy.x, enemy.z, 12);
+        }
+      } else {
+        spawnGem(enemy.x, enemy.z, enemy.xpValue);
+      }
+
+      // 強化「撃破時爆発」があれば周囲へ連鎖ダメージ
+      if (STATE.stats.explodeLevel > 0) {
+        const expRadius = (3.4 + STATE.stats.explodeLevel * 0.65) * STATE.stats.explosionRadiusMult;
+        const expDmg = CONFIG.BASE_DAMAGE * STATE.stats.damageMult * (0.65 + STATE.stats.explodeLevel * 0.35);
+        spawnShockwave(enemy.x, enemy.z, expRadius, 0xff9100, 0.3);
+        const rSq = expRadius * expRadius;
+        for (let i = STATE.enemies.length - 1; i >= 0; i--) {
+          const other = STATE.enemies[i];
+          const dx = other.x - enemy.x;
+          const dz = other.z - enemy.z;
+          if (dx * dx + dz * dz <= rSq) {
+            damageEnemy(other, expDmg, false, 0, 0);
+          }
+        }
+      }
+    }
+
+    function addGroove(amount) {
+      if (STATE.feverTimer > 0) return; // フィーバー中はゲージ消費中
+      STATE.groove = Math.min(CONFIG.GROOVE_MAX, Math.max(0, STATE.groove + amount));
+      if (STATE.groove >= CONFIG.GROOVE_MAX) {
+        activateFever();
+      }
+    }
+
+    function activateFever() {
+      STATE.feverTimer = CONFIG.FEVER_DURATION;
+      STATE.groove = CONFIG.GROOVE_MAX;
+      audio.setFeverFilter(true);
+      audio.playFeverStart();
+      ui.feverVignette.classList.add('active');
+      ui.feverBadge.style.display = 'inline-block';
+      showBeatFeedback('FEVER TIME!!', '#ffe600');
+      triggerScreenFlash('#ff2a85', 0.38);
+      spawnShockwave(STATE.player.x, STATE.player.z, 9.0, 0xffe600, 0.45);
+    }
+
+    function endFever() {
+      STATE.feverTimer = 0;
+      STATE.groove = 0;
+      audio.setFeverFilter(false);
+      ui.feverVignette.classList.remove('active');
+      ui.feverBadge.style.display = 'none';
+    }
+
+    function damagePlayer(amount) {
+      const p = STATE.player;
+      if (p.invincibleTimer > 0 || STATE.mode !== 'PLAYING') return;
+
+      p.hp = Math.max(0, p.hp - amount);
+      p.invincibleTimer = CONFIG.PLAYER_INVINCIBLE_TIME;
+      STATE.combo = 0;
+      STATE.comboTimer = 0;
+
+      if (STATE.feverTimer <= 0) {
+        STATE.groove = Math.max(0, STATE.groove - CONFIG.GROOVE_HIT_PENALTY);
+      }
+
+      audio.playPlayerDamage();
+      STATE.shakeIntensity = Math.max(STATE.shakeIntensity, 0.55);
+      triggerScreenFlash('#ff1744', 0.32);
+      spawnDamageText(p.x, 2.0, p.z, `-${amount}`, 'player-hit');
+      spawnParticles(p.x, 1.0, p.z, 0xff2a6d, 14, 9);
+
+      if (p.hp <= 0) {
+        triggerGameOver();
+      }
+    }
+
+    function addXP(amount) {
+      const p = STATE.player;
+      p.xp += amount;
+      if (p.xp >= p.xpRequired) {
+        p.xp -= p.xpRequired;
+        p.level++;
+        p.xpRequired = Math.round(CONFIG.XP_BASE_REQUIRED * Math.pow(CONFIG.XP_GROWTH_FACTOR, p.level - 1));
+        openLevelUpMenu();
+      }
+    }
+
+    // ---- レベルアップ3択生成 ----
+    function openLevelUpMenu() {
+      STATE.mode = 'LEVELUP';
+      audio.playLevelUp();
+      audio.pause();
+
+      // レアリティ重み付きで重複なし3択を抽選
+      const pool = [...UPGRADES];
+      const picks = [];
+      for (let i = 0; i < 3 && pool.length > 0; i++) {
+        const totalWeight = pool.reduce((sum, item) => sum + item.weight, 0);
+        let r = Math.random() * totalWeight;
+        let chosenIdx = 0;
+        for (let j = 0; j < pool.length; j++) {
+          r -= pool[j].weight;
+          if (r <= 0) { chosenIdx = j; break; }
+        }
+        picks.push(pool.splice(chosenIdx, 1)[0]);
+      }
+
+      STATE.currentChoices = picks;
+      ui.upgradeCards.innerHTML = '';
+
+      picks.forEach((upg, idx) => {
+        const stack = STATE.upgradeStacks[upg.id] || 0;
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `upgrade-card rarity-${upg.rarity}`;
+        card.innerHTML = `
+          <div class="rarity-tag">${upg.rarity.toUpperCase()} [${idx + 1}]</div>
+          <div class="upgrade-title">${upg.name}</div>
+          <div class="upgrade-desc">${upg.desc}</div>
+          <div class="upgrade-stack">現在の強化回数: ${stack}</div>
+        `;
+        card.addEventListener('click', () => selectUpgrade(idx));
+        ui.upgradeCards.appendChild(card);
+      });
+
+      ui.levelupOverlay.classList.remove('hidden');
+    }
+
+    function selectUpgrade(index) {
+      if (STATE.mode !== 'LEVELUP') return;
+      const upg = STATE.currentChoices[index];
+      if (!upg) return;
+
+      upg.apply(STATE.stats, STATE.player);
+      STATE.upgradeStacks[upg.id] = (STATE.upgradeStacks[upg.id] || 0) + 1;
+
+      ui.levelupOverlay.classList.add('hidden');
+      STATE.mode = 'PLAYING';
+      audio.resume();
+
+      // レア強化（Rare / Epic）選択時の短いスローモーション＋画面フラッシュ
+      if (upg.rarity === 'rare' || upg.rarity === 'epic') {
+        STATE.slowMoTimer = upg.rarity === 'epic' ? 0.55 : 0.38;
+        triggerScreenFlash(upg.rarity === 'epic' ? '#ffe600' : '#c85cff', 0.42);
+        spawnShockwave(STATE.player.x, STATE.player.z, 7.5, upg.rarity === 'epic' ? 0xffe600 : 0xc85cff, 0.45);
+      }
+      spawnDamageText(STATE.player.x, 2.3, STATE.player.z, upg.name, 'info');
+      updateHUD();
+    }
+
+    // =========================================================================
+    // 毎フレーム更新処理
+    // =========================================================================
+    function updateGame(dt) {
+      STATE.elapsedTime += dt;
+
+      // フィーバー管理
+      if (STATE.feverTimer > 0) {
+        STATE.feverTimer -= dt;
+        STATE.groove = Math.max(0, (STATE.feverTimer / CONFIG.FEVER_DURATION) * CONFIG.GROOVE_MAX);
+        if (STATE.feverTimer <= 0) {
+          endFever();
+        }
+      }
+
+      // コンボタイマー
+      if (STATE.comboTimer > 0) {
+        STATE.comboTimer -= dt;
+        if (STATE.comboTimer <= 0) {
+          STATE.combo = 0;
+        }
+      }
+
+      // ビートフィードバック文字フェード
+      if (STATE.beatFeedbackTimer > 0) {
+        STATE.beatFeedbackTimer -= dt;
+        if (STATE.beatFeedbackTimer <= 0) {
+          beatFeedbackEl.style.opacity = '0';
+        }
+      }
+
+      const p = STATE.player;
+      if (p.invincibleTimer > 0) {
+        p.invincibleTimer = Math.max(0, p.invincibleTimer - dt);
+        // 無敵中の点滅表現
+        playerGroup.visible = Math.floor(p.invincibleTimer * 24) % 2 === 0;
+      } else {
+        playerGroup.visible = true;
+      }
+
+      if (p.dashCooldown > 0) p.dashCooldown = Math.max(0, p.dashCooldown - dt);
+
+      // プレイヤー移動
+      if (p.dashTimer > 0) {
+        p.dashTimer -= dt;
+        p.x += p.dashVx * dt;
+        p.z += p.dashVz * dt;
+      } else {
+        let mx = 0, mz = 0;
+        if (keys['KeyW'] || keys['ArrowUp']) mz -= 1;
+        if (keys['KeyS'] || keys['ArrowDown']) mz += 1;
+        if (keys['KeyA'] || keys['ArrowLeft']) mx -= 1;
+        if (keys['KeyD'] || keys['ArrowRight']) mx += 1;
+
+        if (mx !== 0 || mz !== 0) {
+          const len = Math.hypot(mx, mz);
+          mx /= len; mz /= len;
+          p.dirX = mx; p.dirZ = mz;
+          const feverSpd = STATE.feverTimer > 0 ? (1 + CONFIG.FEVER_MOVE_SPEED_BONUS) : 1;
+          const moveSpd = CONFIG.PLAYER_SPEED * STATE.stats.moveSpeedMult * feverSpd;
+          p.x += mx * moveSpd * dt;
+          p.z += mz * moveSpd * dt;
+        }
+      }
+
+      // 円形アリーナ外周クランプ
+      const maxR = CONFIG.ARENA_RADIUS - CONFIG.PLAYER_RADIUS - 0.25;
+      const distFromCenter = Math.hypot(p.x, p.z);
+      if (distFromCenter > maxR) {
+        p.x = (p.x / distFromCenter) * maxR;
+        p.z = (p.z / distFromCenter) * maxR;
+      }
+
+      playerGroup.position.set(p.x, 0, p.z);
+      const targetRot = Math.atan2(p.dirX, p.dirZ);
+      playerGroup.rotation.y = targetRot;
+
+      // 自動攻撃タイマー
+      const feverAtk = STATE.feverTimer > 0 ? (1 + CONFIG.FEVER_ATK_SPEED_BONUS) : 1;
+      const atkInterval = CONFIG.BASE_ATTACK_INTERVAL / (STATE.stats.attackSpeedMult * feverAtk);
+      p.attackTimer -= dt;
+      if (p.attackTimer <= 0) {
+        if (fireAutoAttack()) {
+          p.attackTimer = atkInterval;
+        } else {
+          p.attackTimer = 0.05; // 敵が射程内に来るまで軽量待機
+        }
+      }
+
+      // 弾の更新＆当たり判定
+      for (const b of bulletPool) {
+        if (!b.active) continue;
+        const stepX = b.vx * dt;
+        const stepZ = b.vz * dt;
+        b.x += stepX;
+        b.z += stepZ;
+        b.rangeLeft -= Math.hypot(stepX, stepZ);
+        b.mesh.position.set(b.x, 0.95, b.z);
+        b.mesh.rotation.y += dt * 10;
+
+        if (b.rangeLeft <= 0 || Math.hypot(b.x, b.z) > CONFIG.ARENA_RADIUS + 2) {
+          b.active = false;
+          b.mesh.visible = false;
+          continue;
+        }
+
+        // 敵との衝突判定
+        for (let i = STATE.enemies.length - 1; i >= 0; i--) {
+          const e = STATE.enemies[i];
+          if (b.hitSet.has(e)) continue;
+          const dx = e.x - b.x;
+          const dz = e.z - b.z;
+          const hitR = e.radius + 0.36;
+          if (dx * dx + dz * dz <= hitR * hitR) {
+            b.hitSet.add(e);
+            // 発射時または命中時のどちらかが拍窓内ならオンビート成立
+            const isOnBeatHit = b.onBeatShot || audio.isOnBeat();
+            const bLen = Math.hypot(b.vx, b.vz) || 1;
+            damageEnemy(e, b.damage, isOnBeatHit, (b.vx / bLen) * 6.5, (b.vz / bLen) * 6.5);
+
+            if (b.pierceLeft > 0) {
+              b.pierceLeft--;
+            } else {
+              b.active = false;
+              b.mesh.visible = false;
+              break;
+            }
+          }
+        }
+      }
+
+      // 敵の更新
+      for (let i = STATE.enemies.length - 1; i >= 0; i--) {
+        const e = STATE.enemies[i];
+
+        // 被弾フラッシュ復帰
+        if (e.flashTimer > 0) {
+          e.flashTimer -= dt;
+          if (e.flashTimer <= 0) {
+            e.mesh.material = e.baseMat;
+          }
+        }
+
+        // 移動ロジック
+        if (e.isBoss && e.bossState === 'TELEGRAPH') {
+          // 予兆中は震えながら溜める
+          e.mesh.rotation.y += dt * 7;
+        } else if (e.isBoss && e.bossState === 'CHARGE') {
+          // 突進中
+          const chargeSpd = 21.5;
+          e.x += e.chargeDirX * chargeSpd * dt;
+          e.z += e.chargeDirZ * chargeSpd * dt;
+          e.chargeTimer -= dt;
+          e.mesh.rotation.y += dt * 12;
+          if (e.chargeTimer <= 0 || Math.hypot(e.x, e.z) > CONFIG.ARENA_RADIUS - e.radius) {
+            e.bossState = 'RECOVER';
+            e.bossBeatCounter = 0;
+            STATE.shakeIntensity = Math.max(STATE.shakeIntensity, 0.35);
+          }
+        } else {
+          const dx = p.x - e.x;
+          const dz = p.z - e.z;
+          const dist = Math.hypot(dx, dz) || 1;
+          const spd = (e.isBoss && e.bossState === 'RECOVER') ? e.speed * 0.35 : e.speed;
+          e.x += (dx / dist) * spd * dt;
+          e.z += (dz / dist) * spd * dt;
+          e.mesh.rotation.y += dt * (e.type === 'fast' ? 4.5 : 1.8);
+        }
+
+        // ノックバック減衰
+        if (Math.abs(e.knockX) > 0.05 || Math.abs(e.knockZ) > 0.05) {
+          e.x += e.knockX * dt;
+          e.z += e.knockZ * dt;
+          const damp = Math.exp(-10 * dt);
+          e.knockX *= damp;
+          e.knockZ *= damp;
+        }
+
+        // アリーナ内クランプ
+        const eDist = Math.hypot(e.x, e.z);
+        const eMaxR = CONFIG.ARENA_RADIUS - e.radius * 0.5;
+        if (eDist > eMaxR) {
+          e.x = (e.x / eDist) * eMaxR;
+          e.z = (e.z / eDist) * eMaxR;
+        }
+
+        e.root.position.set(e.x, 0, e.z);
+
+        // プレイヤーとの接触判定
+        const pdx = p.x - e.x;
+        const pdz = p.z - e.z;
+        const touchR = CONFIG.PLAYER_RADIUS + e.radius * 0.85;
+        if (pdx * pdx + pdz * pdz <= touchR * touchR) {
+          damagePlayer(e.contactDmg);
+        }
+      }
+
+      // 経験値ジェムの更新・吸い寄せ回収
+      const magnetSq = CONFIG.GEM_MAGNET_RADIUS * CONFIG.GEM_MAGNET_RADIUS;
+      for (const g of gemPool) {
+        if (!g.active) continue;
+        const dx = p.x - g.x;
+        const dz = p.z - g.z;
+        const dSq = dx * dx + dz * dz;
+        if (dSq < magnetSq) {
+          const d = Math.sqrt(dSq) || 1;
+          const pullSpeed = 14 + (CONFIG.GEM_MAGNET_RADIUS - d) * 3.2;
+          g.x += (dx / d) * pullSpeed * dt;
+          g.z += (dz / d) * pullSpeed * dt;
+        }
+        g.bobPhase += dt * 4.5;
+        g.mesh.position.set(g.x, 0.45 + Math.sin(g.bobPhase) * 0.14, g.z);
+        g.mesh.rotation.y += dt * 3;
+
+        if (dSq <= 0.95 * 0.95) {
+          g.active = false;
+          g.mesh.visible = false;
+          audio.playGem();
+          addXP(g.xp);
+          if (STATE.mode !== 'PLAYING') return; // レベルアップで即座に一時停止
+        }
+      }
+
+      // パーティクル更新
+      for (const pt of particlePool) {
+        if (!pt.active) continue;
+        pt.life -= dt;
+        if (pt.life <= 0) {
+          pt.active = false;
+          pt.mesh.visible = false;
+          continue;
+        }
+        pt.vy -= 18 * dt;
+        pt.x += pt.vx * dt;
+        pt.y = Math.max(0.12, pt.y + pt.vy * dt);
+        pt.z += pt.vz * dt;
+        const ratio = pt.life / pt.maxLife;
+        pt.mesh.position.set(pt.x, pt.y, pt.z);
+        pt.mesh.scale.setScalar(pt.scale * ratio);
+        pt.mesh.rotation.x += dt * 8;
+        pt.mesh.rotation.y += dt * 6;
+      }
+
+      // 衝撃波リング更新
+      for (const s of shockwavePool) {
+        if (!s.active) continue;
+        s.life -= dt;
+        if (s.life <= 0) {
+          s.active = false;
+          s.mesh.visible = false;
+          continue;
+        }
+        const t = 1 - (s.life / s.maxLife);
+        const radius = 0.3 + s.maxRadius * (1 - Math.pow(1 - t, 3));
+        s.mesh.scale.set(radius, radius, 1);
+        s.mat.opacity = (1 - t) * 0.85;
+      }
+
+      // ウェーブクリア判定（残スポーン0 かつ 全滅）
+      if (STATE.wavePendingSpawns <= 0 && STATE.enemies.length === 0) {
+        setupWave(STATE.wave + 1);
+      }
+
+      // 拍脈動の減衰
+      STATE.ringPulse = Math.max(0, STATE.ringPulse - dt * 5.2);
+      const arenaColor = STATE.feverTimer > 0 ? 0xff2a85 : 0x00f5ff;
+      outerRingMat.color.setHex(arenaColor);
+      outerRing.scale.setScalar(1 + STATE.ringPulse * 0.014);
+      playerRing.scale.setScalar(1 + STATE.ringPulse * 0.28);
+
+      // カメラ線形補間追従＋シェイク
+      const targetCamX = p.x + CONFIG.CAMERA_OFFSET.x;
+      const targetCamY = CONFIG.CAMERA_OFFSET.y;
+      const targetCamZ = p.z + CONFIG.CAMERA_OFFSET.z;
+      const lerpAlpha = 1 - Math.exp(-CONFIG.CAMERA_LERP * dt);
+      camera.position.x += (targetCamX - camera.position.x) * lerpAlpha;
+      camera.position.y += (targetCamY - camera.position.y) * lerpAlpha;
+      camera.position.z += (targetCamZ - camera.position.z) * lerpAlpha;
+
+      let shakeX = 0, shakeY = 0;
+      if (STATE.shakeIntensity > 0.005) {
+        shakeX = (Math.random() - 0.5) * 2 * STATE.shakeIntensity;
+        shakeY = (Math.random() - 0.5) * 2 * STATE.shakeIntensity;
+        STATE.shakeIntensity *= Math.exp(-16 * dt);
+      } else {
+        STATE.shakeIntensity = 0;
+      }
+
+      camera.lookAt(p.x + shakeX, shakeY, p.z);
+    }
+
+    // ---- 3D→2D投影のダメージポップアップ更新 ----
+    function updateDamagePopups(dt) {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      for (const d of dmgTextPool) {
+        if (!d.active) continue;
+        d.life -= dt;
+        if (d.life <= 0) {
+          d.active = false;
+          d.el.style.display = 'none';
+          continue;
+        }
+        d.wy += d.rise * dt;
+        tmpVec3.set(d.wx, d.wy, d.wz).project(camera);
+        if (tmpVec3.z > 1) {
+          d.el.style.display = 'none';
+          continue;
+        }
+        const sx = (tmpVec3.x * 0.5 + 0.5) * w;
+        const sy = (-tmpVec3.y * 0.5 + 0.5) * h;
+        const alpha = Math.min(1, (d.life / d.maxLife) * 1.4);
+        d.el.style.display = 'block';
+        d.el.style.opacity = alpha.toFixed(2);
+        d.el.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -50%)`;
+      }
+    }
+
+    // ---- ビートバーUI更新（左右から中央へ流れる拍マーカー） ----
+    function updateBeatBar() {
+      const info = audio.getBeatInfo();
+      const visibleBeatsAhead = 2.0; // 片側2拍分を表示
+
+      // 中央リングの拍同期脈動
+      const pulseScale = 1 + Math.max(0, 1 - info.phase * 4.5) * 0.32;
+      beatCenterRingEl.style.transform = `translate(-50%, -50%) scale(${pulseScale.toFixed(3)})`;
+      const inWindow = info.distToBeatSec <= CONFIG.BEAT_WINDOW;
+      beatCenterRingEl.style.borderColor = inWindow ? '#ffe600' : (STATE.feverTimer > 0 ? '#ff2a85' : '#00f5ff');
+
+      // 次の数拍のマーカーを左右対称に配置
+      const startBeat = Math.floor(info.beatFloat);
+      for (let i = 0; i < beatMarkers.length; i++) {
+        const bNum = startBeat + i - 1;
+        const delta = bNum - info.beatFloat; // 0の瞬間に中央へ到達
+        const pair = beatMarkers[i];
+
+        if (delta < -0.15 || delta > visibleBeatsAhead) {
+          pair.leftEl.style.display = 'none';
+          pair.rightEl.style.display = 'none';
+          continue;
+        }
+
+        const progress = Math.max(0, delta / visibleBeatsAhead); // 1(端)→0(中央)
+        const leftPct = 50 - progress * 48;
+        const rightPct = 50 + progress * 48;
+        const isAccent = ((bNum % 4) + 4) % 4 === 0;
+
+        pair.leftEl.style.display = 'block';
+        pair.rightEl.style.display = 'block';
+        pair.leftEl.style.left = `${leftPct}%`;
+        pair.rightEl.style.left = `${rightPct}%`;
+        pair.leftEl.className = isAccent ? 'beat-marker accent' : 'beat-marker';
+        pair.rightEl.className = isAccent ? 'beat-marker accent' : 'beat-marker';
+        const op = delta < 0 ? Math.max(0, 1 + delta * 6) : Math.min(1, (1 - progress) * 1.6);
+        pair.leftEl.style.opacity = op.toFixed(2);
+        pair.rightEl.style.opacity = op.toFixed(2);
+      }
+    }
+
+    function updateBossBar() {
+      const boss = STATE.activeBoss;
+      if (!boss) return;
+      const pct = Math.max(0, (boss.hp / boss.maxHp) * 100);
+      ui.bossHpFill.style.width = `${pct}%`;
+      ui.bossHpText.textContent = `${Math.max(0, Math.ceil(boss.hp))} / ${boss.maxHp}`;
+    }
+
+    function updateHUD() {
+      const p = STATE.player;
+      ui.hpText.textContent = `${Math.ceil(p.hp)} / ${p.maxHp}`;
+      ui.hpFill.style.width = `${Math.max(0, (p.hp / p.maxHp) * 100)}%`;
+
+      ui.lvText.textContent = `LV ${p.level}`;
+      ui.xpText.textContent = `${p.xp} / ${p.xpRequired}`;
+      ui.xpFill.style.width = `${Math.min(100, (p.xp / p.xpRequired) * 100)}%`;
+
+      ui.grooveText.textContent = STATE.feverTimer > 0
+        ? `FEVER ${STATE.feverTimer.toFixed(1)}s`
+        : `${Math.floor(STATE.groove)}%`;
+      ui.grooveFill.style.width = `${Math.min(100, (STATE.groove / CONFIG.GROOVE_MAX) * 100)}%`;
+
+      const maxCd = CONFIG.DASH_COOLDOWN * STATE.stats.dashCdMult;
+      const dashRatio = maxCd > 0 ? 1 - (p.dashCooldown / maxCd) : 1;
+      ui.dashFill.style.width = `${Math.max(0, Math.min(100, dashRatio * 100))}%`;
+      ui.dashText.textContent = p.dashCooldown <= 0 ? 'READY' : `${p.dashCooldown.toFixed(1)}s`;
+
+      ui.timeLabel.textContent = formatTime(STATE.elapsedTime);
+      ui.killLabel.textContent = `撃破数: ${STATE.kills}`;
+
+      if (STATE.combo >= 2) {
+        const mult = 1 + Math.min(0.6, Math.floor(STATE.combo / 10) * 0.08);
+        ui.comboBox.classList.add('active');
+        ui.comboCount.textContent = STATE.combo;
+        ui.comboMult.textContent = `COMBO x${mult.toFixed(2)}`;
+      } else {
+        ui.comboBox.classList.remove('active');
+      }
+    }
+
+    function formatTime(sec) {
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    // =========================================================================
+    // メインループ
+    // =========================================================================
+    let lastFrameTime = performance.now();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const rawDt = Math.min(0.05, (now - lastFrameTime) / 1000);
+      lastFrameTime = now;
+
+      if (STATE.mode === 'PLAYING') {
+        // 拍同期イベントはヒットストップ中でもBGMクロックに合わせて正確に検出
+        const beatInfo = audio.getBeatInfo();
+        if (beatInfo.beatIndex > STATE.lastBeatIndex && beatInfo.elapsed > 0) {
+          STATE.lastBeatIndex = beatInfo.beatIndex;
+          onBeatTick(beatInfo.beatIndex);
+        }
+
+        // ビートバーは常にBGMクロックと同期して描画
+        updateBeatBar();
+
+        // ヒットストップ中は物理・描画更新のみ停止（BGMクロックは止めない）
+        if (STATE.hitstopTimer > 0) {
+          STATE.hitstopTimer -= rawDt;
+          return;
+        }
+
+        // レア強化選択時の短いスローモーション適用
+        let timeScale = 1.0;
+        if (STATE.slowMoTimer > 0) {
+          STATE.slowMoTimer -= rawDt;
+          timeScale = 0.35;
+        }
+        const dt = rawDt * timeScale;
+
+        updateGame(dt);
+        updateDamagePopups(dt);
+        updateHUD();
+      } else if (STATE.mode === 'TITLE') {
+        // タイトル画面の背景カメラゆっくり回転
+        const t = now * 0.00025;
+        camera.position.set(Math.sin(t) * 24, 18, Math.cos(t) * 24);
+        camera.lookAt(0, 0, 0);
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    // =========================================================================
+    // イベントリスナー登録
+    // =========================================================================
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    window.addEventListener('keydown', (e) => {
+      keys[e.code] = true;
+
+      if (e.code === 'Escape') {
+        if (STATE.mode === 'PLAYING' || STATE.mode === 'PAUSED') {
+          togglePause();
+        }
+        return;
+      }
+
+      if (e.code === 'Space' && STATE.mode === 'PLAYING') {
+        e.preventDefault();
+        triggerBeatDash();
+        return;
+      }
+
+      // レベルアップ選択ショートカット（1 / 2 / 3キー）
+      if (STATE.mode === 'LEVELUP') {
+        if (e.code === 'Digit1') selectUpgrade(0);
+        if (e.code === 'Digit2') selectUpgrade(1);
+        if (e.code === 'Digit3') selectUpgrade(2);
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      keys[e.code] = false;
+    });
+
+    // 左クリックでビートダッシュ（ゲームプレイ中・canvasクリック時のみ）
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.button === 0 && STATE.mode === 'PLAYING') {
+        triggerBeatDash();
+      }
+    });
+
+    // UIボタン
+    document.getElementById('start-btn').addEventListener('click', startGame);
+    document.getElementById('resume-btn').addEventListener('click', togglePause);
+    document.getElementById('pause-restart-btn').addEventListener('click', startGame);
+    document.getElementById('restart-btn').addEventListener('click', startGame);
+
+    // ループ起動
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
